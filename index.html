@@ -159,7 +159,7 @@
         <div id="clubEmblemHeader" class="w-8 h-8 rounded-full flex items-center justify-center shrink-0"></div>
         <div>
           <h1 class="text-sm sm:text-base font-bold tracking-tight text-white leading-tight">FSF2 클럽 아키텍트 작전판</h1>
-          <p class="text-[11px] text-slate-400 hidden sm:block">5v5 전술 · 드래그 이동 · 시야/방어각 · 장면 저장 · PNG/JSON 내보내기</p>
+          <p class="text-[11px] text-slate-400 hidden sm:block">5v5 전술 · 드래그 이동 · 시야/방어각 · 패스/드리블/침투/수비/크로스선 · 메모지 · 장면 저장</p>
         </div>
       </div>
 
@@ -179,6 +179,12 @@
       <div class="flex flex-wrap items-center gap-1" id="toolBar">
         <button class="toolbar-btn active" data-tool="move">이동</button>
         <button class="toolbar-btn" data-tool="arrow">화살표</button>
+        <button class="toolbar-btn" data-tool="pass">패스선</button>
+        <button class="toolbar-btn" data-tool="dribble">드리블선</button>
+        <button class="toolbar-btn" data-tool="run">침투선</button>
+        <button class="toolbar-btn" data-tool="tackle">수비선</button>
+        <button class="toolbar-btn" data-tool="cross">크로스선</button>
+        <button class="toolbar-btn" data-tool="memo">메모</button>
         <button class="toolbar-btn" data-tool="cone">시야·방어각</button>
         <button class="toolbar-btn" data-tool="zone">영역</button>
         <button class="toolbar-btn" data-tool="eraser">지우개</button>
@@ -264,6 +270,13 @@
     <main class="flex-1 p-2 sm:p-4 flex flex-col items-center justify-center gap-2">
       <div class="pitch-wrap">
         <canvas id="tacticsCanvas" width="1120" height="700"></canvas>
+
+        <!-- 메모지 입력 팝업 -->
+        <div id="memoInputPopup" class="hidden absolute z-30 bg-slate-900/95 border border-amber-400 rounded-lg p-2 shadow-2xl flex items-center gap-1.5">
+          <input id="memoTextInput" type="text" maxlength="24" placeholder="메모 입력 (예: 원투패스)" class="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs text-white w-40 outline-none focus:border-amber-400" />
+          <button type="button" id="btnConfirmMemo" class="toolbar-btn active !py-1 !px-2 text-[11px]">등록</button>
+          <button type="button" id="btnCancelMemo" class="toolbar-btn !py-1 !px-2 text-[11px]">취소</button>
+        </div>
       </div>
 
       <!-- 마커2 전용: 하단 12명 캐릭터 넣고 빼기 도크 -->
@@ -276,7 +289,7 @@
             <span class="text-blue-400 font-semibold">● 수비수</span>
             <span id="liveFormationBadge" class="px-2 py-0.5 rounded bg-blue-900/70 border border-blue-500 text-blue-200 font-bold">우리팀: 0/5명 (0-0-0)</span>
           </div>
-          <span class="text-[11px] text-amber-300">팀당 필드 최대 5명 · 포지션별 빈자리 우선 배치 · 기존 배치·표시·도구 유지</span>
+          <span class="text-[11px] text-amber-300">팀당 필드 최대 5명 · 포지션별 빈자리 우선 배치 · 이동 모드로 선/메모지 드래그 가능</span>
         </div>
         <div id="charDock" class="flex items-center justify-between gap-1 overflow-x-auto pb-1"></div>
       </div>
@@ -423,6 +436,7 @@
     let selectedMarkerId = null;
     let selectedZoneIndex = null;
     let noticeMessage = '';
+    let pendingMemoPos = null;
 
     function createEmptyVacantSlots() {
       return {
@@ -516,7 +530,6 @@
       rememberMarkerPos(marker);
     }
 
-    // 수비(DF)를 뺐다 넣을 때 미드(MF) 자리에 겹치지 않도록 정확히 해당 포지션(pos) 큐에서 우선 꺼냄
     function consumeDeletedSlotByPos(team, preferredPos) {
       const t = team === 'B' ? 'B' : 'A';
       const teamSlots = vacantDeletedSlots[t];
@@ -872,6 +885,53 @@
     const canvas = document.getElementById('tacticsCanvas');
     const ctx = canvas.getContext('2d');
 
+    const memoPopup = document.getElementById('memoInputPopup');
+    const memoTextInput = document.getElementById('memoTextInput');
+
+    function openMemoPopupAt(normPt) {
+      pendingMemoPos = normPt;
+      const rect = canvas.getBoundingClientRect();
+      const leftPx = Math.min(Math.max(8, normPt.x * rect.width), Math.max(8, rect.width - 230));
+      const topPx = Math.min(Math.max(8, normPt.y * rect.height), Math.max(8, rect.height - 46));
+      memoPopup.style.left = `${leftPx}px`;
+      memoPopup.style.top = `${topPx}px`;
+      memoTextInput.value = '';
+      memoPopup.classList.remove('hidden');
+      setTimeout(() => memoTextInput.focus(), 10);
+    }
+
+    function closeMemoPopup() {
+      memoPopup.classList.add('hidden');
+      pendingMemoPos = null;
+    }
+
+    function submitMemoPopup() {
+      if (!pendingMemoPos) return;
+      const text = memoTextInput.value.trim();
+      const posToUse = { ...pendingMemoPos };
+      closeMemoPopup();
+      if (!text) return;
+      getActiveDrawings().push({
+        type: 'memo',
+        text,
+        color,
+        x: posToUse.x,
+        y: posToUse.y
+      });
+      render();
+    }
+
+    document.getElementById('btnConfirmMemo').addEventListener('click', submitMemoPopup);
+    document.getElementById('btnCancelMemo').addEventListener('click', closeMemoPopup);
+    memoTextInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        submitMemoPopup();
+      } else if (e.key === 'Escape') {
+        closeMemoPopup();
+      }
+    });
+
     function getNormPos(e) {
       const rect = canvas.getBoundingClientRect();
       return {
@@ -895,6 +955,37 @@
         if (Math.hypot(px - m.x * w, py - m.y * h) <= r + 4) return m;
       }
       return null;
+    }
+
+    function getMemoBoxRect(d) {
+      const w = canvas.width;
+      const h = canvas.height;
+      const cx = d.x * w;
+      const cy = d.y * h;
+      ctx.save();
+      ctx.font = 'bold 13px sans-serif';
+      const tw = ctx.measureText(d.text || '').width;
+      ctx.restore();
+      const boxW = Math.max(54, tw + 20);
+      const boxH = 26;
+      return {
+        left: cx - boxW / 2,
+        top: cy - boxH / 2,
+        width: boxW,
+        height: boxH,
+        cx,
+        cy
+      };
+    }
+
+    function hitTestMemoAt(d, px, py) {
+      const box = getMemoBoxRect(d);
+      return (
+        px >= box.left - 6 &&
+        px <= box.left + box.width + 6 &&
+        py >= box.top - 6 &&
+        py <= box.top + box.height + 6
+      );
     }
 
     function traceClosedZonePath(pts) {
@@ -930,10 +1021,66 @@
       return diff;
     }
 
+    // 크로스선(2D 윗방향 아치 곡선): 시작점/끝점 거리와 위치(상/하단)에 따라 곡선 크기 변화
+    function getCrossCurveGeometry(d) {
+      const w = canvas.width;
+      const h = canvas.height;
+      const x1 = d.x1 * w;
+      const y1 = d.y1 * h;
+      const x2 = d.x2 * w;
+      const y2 = d.y2 * h;
+
+      const dist = Math.hypot(x2 - x1, y2 - y1);
+      const midX = (x1 + x2) / 2;
+      const midY = (y1 + y2) / 2;
+
+      // 거리가 길수록 아치 크기가 커지고, 화면 위쪽에서 올릴 때보다 아래쪽에서 올릴 때 아치 폭이 더 커짐
+      const lengthFactor = Math.min(0.45, Math.max(0.12, dist / (w * 1.45)));
+      const verticalPositionFactor = 0.75 + Math.max(0, Math.min(1, midY / h)) * 0.65;
+      const archLift = dist * lengthFactor * verticalPositionFactor;
+
+      const ctrlX = midX;
+      const ctrlY = midY - archLift;
+
+      // t=0.5 곡선 정점
+      const peakX = 0.25 * x1 + 0.5 * ctrlX + 0.25 * x2;
+      const peakY = 0.25 * y1 + 0.5 * ctrlY + 0.25 * y2;
+
+      return { x1, y1, x2, y2, ctrlX, ctrlY, peakX, peakY };
+    }
+
+    function ptToCrossCurveDist(px, py, d) {
+      const g = getCrossCurveGeometry(d);
+      let minDist = Infinity;
+      const steps = 28;
+      let prevX = g.x1;
+      let prevY = g.y1;
+      for (let i = 1; i <= steps; i++) {
+        const t = i / steps;
+        const inv = 1 - t;
+        const curX = inv * inv * g.x1 + 2 * inv * t * g.ctrlX + t * t * g.x2;
+        const curY = inv * inv * g.y1 + 2 * inv * t * g.ctrlY + t * t * g.y2;
+        minDist = Math.min(minDist, ptToSegmentDist(px, py, prevX, prevY, curX, curY));
+        prevX = curX;
+        prevY = curY;
+      }
+      return minDist;
+    }
+
+    const LINE_DRAW_TYPES = ['arrow', 'pass', 'dribble', 'run', 'tackle', 'cross'];
+
     function hitTestDrawingForEraser(d, px, py) {
       const list = getActiveMarkers();
       const w = canvas.width;
       const h = canvas.height;
+
+      if (d.type === 'memo') {
+        return hitTestMemoAt(d, px, py);
+      }
+
+      if (d.type === 'cross') {
+        return ptToCrossCurveDist(px, py, d) <= 15;
+      }
 
       if (d.type === 'zone') {
         const rawPts = (d.points && d.points.length > 0) ? d.points : [{ x: d.x1, y: d.y1 }];
@@ -984,20 +1131,51 @@
         return false;
       }
 
-      if (d.type === 'arrow') {
+      if (LINE_DRAW_TYPES.includes(d.type)) {
         if (d.lineStyle === 'free' && d.points && d.points.length > 1) {
           const pts = d.points.map((p) => ({ x: p.x * w, y: p.y * h }));
           for (let i = 0; i < pts.length - 1; i++) {
-            if (ptToSegmentDist(px, py, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y) <= 14) {
+            if (ptToSegmentDist(px, py, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y) <= 15) {
               return true;
             }
           }
           return false;
         }
-        return ptToSegmentDist(px, py, d.x1 * w, d.y1 * h, d.x2 * w, d.y2 * h) <= 14;
+        return ptToSegmentDist(px, py, d.x1 * w, d.y1 * h, d.x2 * w, d.y2 * h) <= 15;
       }
 
       return false;
+    }
+
+    function findMovableDrawingAt(nx, ny) {
+      const curDrawings = getActiveDrawings();
+      const px = nx * canvas.width;
+      const py = ny * canvas.height;
+      for (let i = curDrawings.length - 1; i >= 0; i--) {
+        const d = curDrawings[i];
+        if (d.type === 'memo' && hitTestMemoAt(d, px, py)) {
+          return { index: i, item: d };
+        }
+        if (LINE_DRAW_TYPES.includes(d.type) && hitTestDrawingForEraser(d, px, py)) {
+          return { index: i, item: d };
+        }
+      }
+      return null;
+    }
+
+    function translateDrawingBy(d, dnx, dny) {
+      if (d.type === 'memo') {
+        d.x = Math.max(0.03, Math.min(0.97, d.x + dnx));
+        d.y = Math.max(0.05, Math.min(0.95, d.y + dny));
+        return;
+      }
+      d.x1 += dnx;
+      d.y1 += dny;
+      d.x2 += dnx;
+      d.y2 += dny;
+      if (Array.isArray(d.points)) {
+        d.points = d.points.map((p) => ({ x: p.x + dnx, y: p.y + dny }));
+      }
     }
 
     function findZoneAt(nx, ny) {
@@ -1022,6 +1200,8 @@
     }
 
     let draggingMarker = null;
+    let draggingDrawing = null;
+    let lastMoveNormPt = null;
     let activeDrawing = null;
 
     canvas.addEventListener('contextmenu', (e) => {
@@ -1069,13 +1249,28 @@
           draggingMarker = movedToTop;
           canvas.classList.add('dragging');
           render();
-        } else {
-          const zoneIdx = findZoneAt(pt.x, pt.y);
-          selectedZoneIndex = zoneIdx !== -1 ? zoneIdx : null;
-          selectedMarkerId = null;
-          updateZoneStatusText();
-          render();
+          return;
         }
+
+        const hitDrawing = findMovableDrawingAt(pt.x, pt.y);
+        if (hitDrawing) {
+          const curDrawings = getActiveDrawings();
+          const [picked] = curDrawings.splice(hitDrawing.index, 1);
+          curDrawings.push(picked);
+          draggingDrawing = picked;
+          lastMoveNormPt = pt;
+          canvas.classList.add('dragging');
+          render();
+          return;
+        }
+
+        const zoneIdx = findZoneAt(pt.x, pt.y);
+        selectedZoneIndex = zoneIdx !== -1 ? zoneIdx : null;
+        selectedMarkerId = null;
+        updateZoneStatusText();
+        render();
+      } else if (tool === 'memo') {
+        openMemoPopupAt(pt);
       } else if (tool === 'eraser') {
         const curDrawings = getActiveDrawings();
         const px = pt.x * canvas.width;
@@ -1103,9 +1298,9 @@
           angleDeg: coneAngleDeg,
           markerId: hit.id
         };
-      } else if (tool === 'arrow') {
+      } else if (LINE_DRAW_TYPES.includes(tool)) {
         activeDrawing = {
-          type: 'arrow',
+          type: tool,
           color,
           lineStyle,
           x1: pt.x,
@@ -1152,6 +1347,12 @@
         }
         rememberMarkerPos(draggingMarker);
         render();
+      } else if (draggingDrawing && lastMoveNormPt) {
+        const dnx = pt.x - lastMoveNormPt.x;
+        const dny = pt.y - lastMoveNormPt.y;
+        translateDrawingBy(draggingDrawing, dnx, dny);
+        lastMoveNormPt = pt;
+        render();
       } else if (activeDrawing) {
         activeDrawing.x2 = pt.x;
         activeDrawing.y2 = pt.y;
@@ -1172,6 +1373,12 @@
         }
         rememberMarkerPos(draggingMarker);
         draggingMarker = null;
+        canvas.classList.remove('dragging');
+        render();
+      }
+      if (draggingDrawing) {
+        draggingDrawing = null;
+        lastMoveNormPt = null;
         canvas.classList.remove('dragging');
         render();
       }
@@ -1290,6 +1497,62 @@
       ctx.restore();
     }
 
+    function getLineMidpoint(d) {
+      const w = canvas.width;
+      const h = canvas.height;
+      if (d.lineStyle === 'free' && d.points && d.points.length > 1) {
+        const pts = d.points.map((p) => ({ x: p.x * w, y: p.y * h }));
+        return pts[Math.floor(pts.length / 2)];
+      }
+      return {
+        x: (d.x1 + d.x2) * 0.5 * w,
+        y: (d.y1 + d.y2) * 0.5 * h
+      };
+    }
+
+    function drawKoreanLineTag(cx, cy, label, col) {
+      ctx.save();
+      ctx.setLineDash([]);
+      ctx.font = 'bold 11px sans-serif';
+      const bw = ctx.measureText(label).width + 12;
+      const bh = 18;
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.roundRect(cx - bw / 2, cy - bh / 2 - 12, bw, bh, 5);
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = col;
+      ctx.stroke();
+
+      ctx.fillStyle = col;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, cx, cy - 12);
+      ctx.restore();
+    }
+
+    function drawMemoDrawing(d) {
+      const box = getMemoBoxRect(d);
+      const col = d.color || '#ffffff';
+      ctx.save();
+      ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+      ctx.beginPath();
+      ctx.roundRect(box.left, box.top, box.width, box.height, 7);
+      ctx.fill();
+
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = col;
+      ctx.stroke();
+
+      ctx.fillStyle = col;
+      ctx.font = 'bold 13px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(d.text || '', box.cx, box.cy + 0.5);
+      ctx.restore();
+    }
+
     function drawCoverCircleImage(img, cx, cy, r) {
       const iw = img.naturalWidth || img.width;
       const ih = img.naturalHeight || img.height;
@@ -1402,12 +1665,19 @@
     }
 
     function drawSingleDrawing(d, idx = -1) {
+      if (d.type === 'memo') {
+        drawMemoDrawing(d);
+        return;
+      }
+
       const list = getActiveMarkers();
       const w = canvas.width;
       const h = canvas.height;
       const isSelectedZone = d.type === 'zone' && idx !== -1 && selectedZoneIndex === idx;
+      const col = d.color || '#ffffff';
+
       ctx.save();
-      ctx.strokeStyle = isSelectedZone ? '#38bdf8' : (d.color || '#ffffff');
+      ctx.strokeStyle = isSelectedZone ? '#38bdf8' : col;
       ctx.lineWidth = isSelectedZone ? 3.5 : 3;
 
       if (d.type === 'cone') {
@@ -1430,7 +1700,7 @@
         ctx.moveTo(sx, sy);
         ctx.arc(sx, sy, radius, centerAngle - halfRad, centerAngle + halfRad);
         ctx.closePath();
-        ctx.fillStyle = (d.color || '#ffffff') + '33';
+        ctx.fillStyle = col + '33';
         ctx.fill();
         applyLineStyle(d.lineStyle);
         ctx.stroke();
@@ -1440,7 +1710,7 @@
 
         if (d.closed && pts.length > 2) {
           traceClosedZonePath(pts);
-          ctx.fillStyle = (d.color || '#ffffff') + '26';
+          ctx.fillStyle = col + '26';
           ctx.fill();
           drawLargeZonePlayerFill(d, pts, isSelectedZone);
           ctx.setLineDash([]);
@@ -1458,7 +1728,16 @@
           ctx.setLineDash([]);
           ctx.stroke();
         }
-      } else if (d.type === 'arrow') {
+      } else if (d.type === 'cross') {
+        const g = getCrossCurveGeometry(d);
+        applyLineStyle(d.lineStyle);
+        ctx.beginPath();
+        ctx.moveTo(g.x1, g.y1);
+        ctx.quadraticCurveTo(g.ctrlX, g.ctrlY, g.x2, g.y2);
+        ctx.stroke();
+        drawArrowHead(g.ctrlX, g.ctrlY, g.x2, g.y2, col);
+        drawKoreanLineTag(g.peakX, g.peakY, '크로스', col);
+      } else if (LINE_DRAW_TYPES.includes(d.type)) {
         applyLineStyle(d.lineStyle);
         if (d.lineStyle === 'free' && d.points && d.points.length > 1) {
           const pts = d.points.map((p) => ({ x: p.x * w, y: p.y * h }));
@@ -1473,7 +1752,7 @@
           const prev = pts[pts.length - 2];
           ctx.lineTo(last.x, last.y);
           ctx.stroke();
-          drawArrowHead(prev.x, prev.y, last.x, last.y, d.color || '#ffffff');
+          drawArrowHead(prev.x, prev.y, last.x, last.y, col);
         } else {
           const x1 = d.x1 * w;
           const y1 = d.y1 * h;
@@ -1483,8 +1762,14 @@
           ctx.moveTo(x1, y1);
           ctx.lineTo(x2, y2);
           ctx.stroke();
-          drawArrowHead(x1, y1, x2, y2, d.color || '#ffffff');
+          drawArrowHead(x1, y1, x2, y2, col);
         }
+
+        const mid = getLineMidpoint(d);
+        if (d.type === 'pass') drawKoreanLineTag(mid.x, mid.y, '패스', col);
+        else if (d.type === 'dribble') drawKoreanLineTag(mid.x, mid.y, '드리블', col);
+        else if (d.type === 'run') drawKoreanLineTag(mid.x, mid.y, '침투', col);
+        else if (d.type === 'tackle') drawKoreanLineTag(mid.x, mid.y, '수비', col);
       }
       ctx.restore();
     }
@@ -1683,6 +1968,7 @@
         document.querySelectorAll('#toolBar .toolbar-btn[data-tool]').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
         tool = btn.dataset.tool;
+        if (tool !== 'memo') closeMemoPopup();
         canvas.classList.toggle('drawing-mode', tool !== 'move');
       });
     });
@@ -1717,6 +2003,7 @@
       activeDrawing = null;
       selectedZoneIndex = null;
       noticeMessage = '';
+      closeMemoPopup();
       updateZoneStatusText();
       if (markerMode === 1) {
         selectedMarkerId = null;
@@ -1787,6 +2074,7 @@
       setActiveDrawings([]);
       selectedZoneIndex = null;
       noticeMessage = '';
+      closeMemoPopup();
       updateZoneStatusText();
       render();
     });
@@ -1806,12 +2094,15 @@
       selectedMarkerId = null;
       selectedZoneIndex = null;
       noticeMessage = '';
+      closeMemoPopup();
       updateZoneStatusText();
       renderCharDock();
       render();
     });
 
     document.getElementById('btnSavePng').addEventListener('click', () => {
+      closeMemoPopup();
+      render();
       const link = document.createElement('a');
       link.download = `fsf2-architect-${courtMode}-${currentFormation}.png`;
       link.href = canvas.toDataURL('image/png');
