@@ -1,0 +1,1838 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>FSF2 클럽 아키텍트 작전판</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      margin: 0;
+      background-color: #0b0f17;
+      color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+      overflow-x: hidden;
+      user-select: none;
+    }
+    .toolbar-btn {
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #e2e8f0;
+      cursor: pointer;
+      transition: all 0.12s ease;
+      white-space: nowrap;
+    }
+    .toolbar-btn:hover {
+      background: #334155;
+      border-color: #475569;
+    }
+    .toolbar-btn.active {
+      background: #2563eb;
+      border-color: #60a5fa;
+      color: #ffffff;
+    }
+    .btn-undo-style {
+      background: #451a03;
+      border: 1px solid #d97706;
+      color: #fde68a;
+    }
+    .btn-undo-style:hover {
+      background: #78350f;
+      border-color: #f59e0b;
+      color: #fef3c7;
+    }
+    .btn-clear-style {
+      background: #450a0a;
+      border: 1px solid #ef4444;
+      color: #fecaca;
+    }
+    .btn-clear-style:hover {
+      background: #7f1d1d;
+      border-color: #f87171;
+      color: #ffffff;
+    }
+    .btn-reset-style {
+      background: #3b0764;
+      border: 1px solid #c084fc;
+      color: #f3e8ff;
+    }
+    .btn-reset-style:hover {
+      background: #581c87;
+      border-color: #d8b4fe;
+      color: #ffffff;
+    }
+    .color-dot {
+      width: 18px;
+      height: 18px;
+      border-radius: 9999px;
+      border: 2px solid #475569;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.12s ease;
+    }
+    .color-dot:hover {
+      transform: scale(1.12);
+    }
+    .color-dot.active {
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 2px #0f172a;
+      transform: scale(1.15);
+    }
+    .divider {
+      width: 1px;
+      height: 20px;
+      background: #334155;
+      margin: 0 2px;
+    }
+    .pitch-wrap {
+      position: relative;
+      width: 100%;
+      max-width: 1120px;
+      aspect-ratio: 16 / 10;
+      margin: 0 auto;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+      border: 2px solid #1e293b;
+      background: #14532d;
+    }
+    #tacticsCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      cursor: grab;
+    }
+    #tacticsCanvas.drawing-mode {
+      cursor: crosshair;
+    }
+    #tacticsCanvas.dragging {
+      cursor: grabbing;
+    }
+    .char-dock-item {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      padding: 5px 6px;
+      border-radius: 10px;
+      border: 2px solid transparent;
+      transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease;
+      min-width: 68px;
+    }
+    .char-dock-item:hover {
+      background: rgba(255, 255, 255, 0.08);
+      transform: translateY(-2px);
+    }
+    .char-dock-item.on-pitch {
+      background: rgba(34, 197, 94, 0.16);
+      border-color: #22c55e;
+    }
+    .char-avatar-ring {
+      width: 44px;
+      height: 44px;
+      border-radius: 9999px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 3px solid #3b82f6;
+      background: #0f172a;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
+    }
+  </style>
+</head>
+<body>
+  <div class="min-h-screen flex flex-col bg-[#0b0f17]">
+    <!-- 1단: 타이틀 & 유틸리티 -->
+    <header class="bg-[#111827] border-b border-slate-800 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div id="clubEmblemHeader" class="w-8 h-8 rounded-full flex items-center justify-center shrink-0"></div>
+        <div>
+          <h1 class="text-sm sm:text-base font-bold tracking-tight text-white leading-tight">FSF2 클럽 아키텍트 작전판</h1>
+          <p class="text-[11px] text-slate-400 hidden sm:block">5v5 전술 · 드래그 이동 · 시야/방어각 · 장면 저장 · PNG/JSON 내보내기</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button class="toolbar-btn btn-undo-style" id="btnUndo">↩ 마지막 표시 취소</button>
+        <button class="toolbar-btn btn-clear-style" id="btnClearDrawings">🗑 표시 전체 삭제</button>
+        <button class="toolbar-btn btn-reset-style" id="btnResetAll">⚠ 초기화</button>
+        <div class="divider hidden sm:block"></div>
+        <button class="toolbar-btn" id="btnCharManager">캐릭터 이미지 등록</button>
+        <button class="toolbar-btn" id="btnSavePng">PNG 저장</button>
+        <button class="toolbar-btn" id="btnFullscreen">전체 화면</button>
+      </div>
+    </header>
+
+    <!-- 2단: 통합 드로잉 컨트롤 바 -->
+    <div class="bg-[#0f172a] border-b border-slate-800 px-3 py-2 flex flex-wrap items-center gap-2 text-xs">
+      <div class="flex flex-wrap items-center gap-1" id="toolBar">
+        <button class="toolbar-btn active" data-tool="move">이동</button>
+        <button class="toolbar-btn" data-tool="arrow">화살표</button>
+        <button class="toolbar-btn" data-tool="cone">시야·방어각</button>
+        <button class="toolbar-btn" data-tool="zone">영역</button>
+        <button class="toolbar-btn" data-tool="eraser">지우개</button>
+      </div>
+
+      <div class="divider hidden sm:block"></div>
+
+      <div class="flex items-center gap-1.5">
+        <span class="text-slate-400 font-medium">색상</span>
+        <button class="color-dot active" data-color="#ffffff" style="background:#ffffff;" title="흰색"></button>
+        <button class="color-dot" data-color="#0f172a" style="background:#0f172a;" title="검정"></button>
+        <button class="color-dot" data-color="#facc15" style="background:#facc15;" title="노랑"></button>
+        <button class="color-dot" data-color="#ef4444" style="background:#ef4444;" title="빨강"></button>
+        <button class="color-dot" data-color="#3b82f6" style="background:#3b82f6;" title="파랑"></button>
+        <button class="color-dot" data-color="#22c55e" style="background:#22c55e;" title="초록"></button>
+      </div>
+
+      <div class="divider hidden sm:block"></div>
+
+      <div class="flex items-center gap-1">
+        <span class="text-slate-400 font-medium mr-0.5">선</span>
+        <button class="toolbar-btn active" data-line="solid">실선</button>
+        <button class="toolbar-btn" data-line="dashed">점선</button>
+        <button class="toolbar-btn" data-line="free">자유선</button>
+      </div>
+
+      <div class="divider hidden sm:block"></div>
+
+      <div class="flex items-center gap-1.5">
+        <span class="text-slate-400 font-medium">시야각</span>
+        <input id="coneAngleInput" type="range" min="10" max="120" value="35" class="w-20 accent-amber-400 cursor-pointer" />
+        <span id="coneAngleValue" class="text-amber-300 font-semibold w-8">35°</span>
+      </div>
+
+      <div class="divider hidden lg:block"></div>
+
+      <div class="flex items-center gap-1">
+        <span class="text-slate-400 font-medium mr-0.5">마커</span>
+        <button class="toolbar-btn active" id="btnMarkerMode1">마커1 (기본)</button>
+        <button class="toolbar-btn" id="btnMarkerMode2">마커2 (캐릭터)</button>
+      </div>
+    </div>
+
+    <!-- 3단: 코트/팀/포메이션/장면 저장 -->
+    <div class="bg-[#111827] border-b border-slate-800 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="flex items-center gap-1">
+          <button class="toolbar-btn active" id="btnFullCourt">풀코트</button>
+          <button class="toolbar-btn" id="btnHalfCourt">하프코트</button>
+        </div>
+
+        <div class="flex items-center gap-1">
+          <button class="toolbar-btn active" id="btnTeamA">우리팀 (A)</button>
+          <button class="toolbar-btn" id="btnTeamB">상대팀 (B)</button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1">
+          <span class="text-slate-400 font-medium ml-1 mr-0.5">포메이션</span>
+          <button class="toolbar-btn formation-btn" data-formation="3-1-1">3-1-1</button>
+          <button class="toolbar-btn formation-btn" data-formation="2-2-1">2-2-1</button>
+          <button class="toolbar-btn formation-btn" data-formation="2-1-2">2-1-2</button>
+          <button class="toolbar-btn formation-btn" data-formation="1-3-1">1-3-1</button>
+          <button class="toolbar-btn formation-btn" data-formation="1-2-2">1-2-2</button>
+          <button class="toolbar-btn formation-btn" data-formation="1-1-3">1-1-3</button>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5">
+        <input id="sceneNameInput" type="text" placeholder="장면 이름" class="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs text-white w-24" />
+        <button class="toolbar-btn" id="btnSaveScene">저장</button>
+        <select id="sceneSelect" class="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs text-slate-200">
+          <option value="">장면 선택</option>
+        </select>
+        <button class="toolbar-btn" id="btnLoadScene">불러오기</button>
+        <button class="toolbar-btn btn-clear-style" id="btnDeleteScene">삭제</button>
+        <button class="toolbar-btn" id="btnExportJson">JSON 내보내기</button>
+        <button class="toolbar-btn" id="btnImportJson">JSON 가져오기</button>
+        <input type="file" id="jsonFileInput" accept="application/json" class="hidden" />
+      </div>
+    </div>
+
+    <!-- 메인 전술 보드 -->
+    <main class="flex-1 p-2 sm:p-4 flex flex-col items-center justify-center gap-2">
+      <div class="pitch-wrap">
+        <canvas id="tacticsCanvas" width="1120" height="700"></canvas>
+      </div>
+
+      <!-- 마커2 전용: 하단 12명 캐릭터 넣고 빼기 도크 -->
+      <div id="charDockWrap" class="hidden w-full max-w-[1120px] bg-[#111827] border border-slate-800 rounded-xl px-3 py-2 shadow-xl">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5 px-1">
+          <div class="flex items-center gap-2 text-[11px]">
+            <span class="font-bold text-white">캐릭터 넣기/빼기 (12명)</span>
+            <span class="text-red-400 font-semibold">● 공격수</span>
+            <span class="text-green-400 font-semibold">● 미드필더</span>
+            <span class="text-blue-400 font-semibold">● 수비수</span>
+            <span id="liveFormationBadge" class="px-2 py-0.5 rounded bg-blue-900/70 border border-blue-500 text-blue-200 font-bold">우리팀: 0-0-0</span>
+          </div>
+          <span class="text-[11px] text-amber-300">영역 클릭 후 선수·캐릭터 선택 시 영역에 크게 희미하게 표시 · 우클릭/Delete: 마커 삭제</span>
+        </div>
+        <div id="charDock" class="flex items-center justify-between gap-1 overflow-x-auto pb-1"></div>
+      </div>
+
+      <p id="zoneStatusBar" class="text-[11px] text-slate-400 text-center">
+        시야·방어각은 선수 마커를 눌러 시작 · 영역은 자유롭게 그린 뒤 선수를 선택하면 영역에 크게 희미하게 표시됩니다
+      </p>
+    </main>
+  </div>
+
+  <!-- 캐릭터 12종 이미지 등록 모달 -->
+  <div id="charModal" class="fixed inset-0 bg-black/75 hidden items-center justify-center z-50 p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-3xl w-full p-4 space-y-3 max-h-[88vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+        <h2 class="text-sm font-bold text-white">FSF2 캐릭터 12종 이미지 등록</h2>
+        <button id="btnCloseCharModal" class="text-slate-400 hover:text-white text-sm px-2">✕</button>
+      </div>
+      <div id="charGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
+    </div>
+  </div>
+
+  <!-- 마커 편집 모달 (더블클릭) -->
+  <div id="markerEditModal" class="fixed inset-0 bg-black/75 hidden items-center justify-center z-50 p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-sm w-full p-4 space-y-3">
+      <h2 class="text-sm font-bold text-white">마커 설정</h2>
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">표시 이름 (비워두면 기본 포지션/캐릭터명)</label>
+        <input id="editMarkerLabel" type="text" maxlength="10" class="w-full bg-slate-800 border border-slate-700 rounded px-2.5 py-1.5 text-sm text-white" />
+      </div>
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">포지션</label>
+        <div class="flex gap-1.5" id="editPosButtons">
+          <button type="button" class="toolbar-btn" data-pos="FW">공격</button>
+          <button type="button" class="toolbar-btn" data-pos="MF">미드</button>
+          <button type="button" class="toolbar-btn" data-pos="DF">수비</button>
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">캐릭터 선택</label>
+        <select id="editCharSelect" class="w-full bg-slate-800 border border-slate-700 rounded px-2 py-1.5 text-xs text-white"></select>
+      </div>
+      <div class="flex items-center justify-between pt-2">
+        <button id="btnRemoveMarker" class="toolbar-btn btn-clear-style">마커 빼기</button>
+        <div class="flex gap-2">
+          <button id="btnCancelMarkerEdit" class="toolbar-btn">취소</button>
+          <button id="btnSaveMarkerEdit" class="toolbar-btn active">적용</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const POS_COLORS = {
+      FW: '#ef4444', // 공격: 빨강
+      MF: '#22c55e', // 미드: 초록
+      DF: '#3b82f6', // 수비: 파랑
+      GK: '#eab308'  // 키퍼: 노랑
+    };
+    const POS_LABELS = {
+      FW: '공격',
+      MF: '미드',
+      DF: '수비',
+      GK: 'GK'
+    };
+
+    const DEFAULT_CHARACTERS = [
+      { id: 1,  name: '큐리',       pos: 'FW', hair: '#1e293b', skin: '#f1c29b', imgData: null },
+      { id: 2,  name: '버터',       pos: 'FW', hair: '#5b3a29', skin: '#e0ac69', imgData: null },
+      { id: 3,  name: '퀸 스위프트', pos: 'FW', hair: '#e2e8f0', skin: '#c68642', imgData: null },
+      { id: 4,  name: '손흥민',      pos: 'FW', hair: '#111827', skin: '#f1c29b', imgData: null },
+      { id: 5,  name: '젤리',       pos: 'MF', hair: '#a21caf', skin: '#fde2c8', imgData: null },
+      { id: 6,  name: '산체스',      pos: 'MF', hair: '#27272a', skin: '#e0ac69', imgData: null },
+      { id: 7,  name: '크리스',      pos: 'MF', hair: '#78350f', skin: '#f5cba7', imgData: null },
+      { id: 8,  name: '핏불',       pos: 'MF', hair: '#dc2626', skin: '#e0ac69', imgData: null },
+      { id: 9,  name: '무캄바',      pos: 'DF', hair: '#e2e8f0', skin: '#6b4226', imgData: null },
+      { id: 10, name: '타란툴라',    pos: 'DF', hair: '#111827', skin: '#d4a373', imgData: null },
+      { id: 11, name: '레나',       pos: 'DF', hair: '#facc15', skin: '#fde2c8', imgData: null },
+      { id: 12, name: '토르',       pos: 'DF', hair: '#eab308', skin: '#f1c29b', imgData: null }
+    ];
+
+    let characters = JSON.parse(localStorage.getItem('fsf2_architect_chars_v4') || 'null') || DEFAULT_CHARACTERS;
+    characters = characters.map((c) => (c.id === 10 && c.name === '타란튤라' ? { ...c, name: '타란툴라' } : c));
+    const loadedCharImages = {};
+
+    function syncCharImages() {
+      characters.forEach((c) => {
+        if (c.imgData) {
+          const img = new Image();
+          img.onload = () => {
+            loadedCharImages[c.id] = img;
+            render();
+            renderCharDock();
+          };
+          img.src = c.imgData;
+        } else {
+          delete loadedCharImages[c.id];
+        }
+      });
+    }
+    syncCharImages();
+
+    function getArchitectEmblemSVG() {
+      return `
+        <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <path id="topArc" d="M 24,100 A 76,76 0 1,1 176,100" />
+            <path id="botArc" d="M 20,100 A 80,80 0 0,0 180,100" />
+          </defs>
+          <circle cx="100" cy="100" r="95" fill="#b91c1c" stroke="#ffffff" stroke-width="3" />
+          <circle cx="100" cy="100" r="62" fill="#ffffff" stroke="#111827" stroke-width="3" />
+          <circle cx="100" cy="100" r="57" fill="none" stroke="#111827" stroke-width="1.5" />
+          <text fill="#ffffff" font-size="18" font-weight="900" letter-spacing="3">
+            <textPath href="#topArc" startOffset="50%" text-anchor="middle">ARCHITECT</textPath>
+          </text>
+          <text fill="#ffffff" font-size="14" font-weight="800" letter-spacing="1.5">
+            <textPath href="#botArc" startOffset="50%" text-anchor="middle">FC FOOTBALL CLUB</textPath>
+          </text>
+          <text x="16" y="105" fill="#ffffff" font-size="10" font-weight="800">EST.</text>
+          <text x="156" y="105" fill="#ffffff" font-size="10" font-weight="800">2026</text>
+          <path d="M100 44 L62 146 L78 146 L100 84 L122 146 L138 146 Z" fill="#b91c1c" />
+          <path d="M74 114 Q105 98 144 96 Q116 112 74 126 Z" fill="#dc2626" />
+          <path d="M84 118 H116 V136 Q116 150 100 156 Q84 150 84 136 Z" fill="#ffffff" stroke="#b91c1c" stroke-width="3" />
+          <circle cx="100" cy="135" r="9" fill="#ffffff" stroke="#111827" stroke-width="1.5" />
+          <polygon points="100,129 104,132 102,137 98,137 96,132" fill="#111827" />
+        </svg>
+      `;
+    }
+    document.getElementById('clubEmblemHeader').innerHTML = getArchitectEmblemSVG();
+
+    const watermarkImg = new Image();
+    watermarkImg.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(getArchitectEmblemSVG());
+    watermarkImg.onload = () => render();
+
+    let tool = 'move';
+    let color = '#ffffff';
+    let lineStyle = 'solid';
+    let coneAngleDeg = 35;
+    let markerMode = 1;
+    let courtMode = 'full';
+    let activeTeam = 'A';
+    let currentFormation = '2-2-1';
+    let selectedMarkerId = null;
+    let selectedZoneIndex = null;
+
+    function createBaseFixedMarkers() {
+      return [
+        { id: 'a-gk', team: 'A', pos: 'GK', fixed: true,  charId: 1, x: 0.06, y: 0.50 },
+        { id: 'b-gk', team: 'B', pos: 'GK', fixed: true,  charId: 1, x: 0.94, y: 0.50 },
+        { id: 'ball', team: 'BALL', pos: 'BALL', fixed: false, x: 0.50, y: 0.50 }
+      ];
+    }
+
+    function createInitialMode1Markers() {
+      return [
+        { id: 'a-gk', team: 'A', pos: 'GK', fixed: true,  x: 0.06, y: 0.50 },
+        { id: 'a-1',  team: 'A', pos: 'DF', fixed: false, x: 0.22, y: 0.32 },
+        { id: 'a-2',  team: 'A', pos: 'DF', fixed: false, x: 0.22, y: 0.68 },
+        { id: 'a-3',  team: 'A', pos: 'MF', fixed: false, x: 0.36, y: 0.36 },
+        { id: 'a-4',  team: 'A', pos: 'MF', fixed: false, x: 0.36, y: 0.64 },
+        { id: 'a-5',  team: 'A', pos: 'FW', fixed: false, x: 0.47, y: 0.50 },
+
+        { id: 'b-gk', team: 'B', pos: 'GK', fixed: true,  x: 0.94, y: 0.50 },
+        { id: 'b-1',  team: 'B', pos: 'FW', fixed: false, x: 0.54, y: 0.50 },
+        { id: 'b-2',  team: 'B', pos: 'MF', fixed: false, x: 0.65, y: 0.36 },
+        { id: 'b-3',  team: 'B', pos: 'MF', fixed: false, x: 0.65, y: 0.64 },
+        { id: 'b-4',  team: 'B', pos: 'DF', fixed: false, x: 0.78, y: 0.32 },
+        { id: 'b-5',  team: 'B', pos: 'DF', fixed: false, x: 0.78, y: 0.68 },
+
+        { id: 'ball', team: 'BALL', pos: 'BALL', fixed: false, x: 0.50, y: 0.50 }
+      ];
+    }
+
+    let mode1Markers = createInitialMode1Markers();
+    let mode2Markers = createBaseFixedMarkers();
+
+    let mode1Drawings = [];
+    let mode2Drawings = [];
+
+    function getActiveMarkers() {
+      return markerMode === 2 ? mode2Markers : mode1Markers;
+    }
+
+    function setActiveMarkers(nextList) {
+      if (markerMode === 2) mode2Markers = nextList;
+      else mode1Markers = nextList;
+    }
+
+    function getActiveDrawings() {
+      return markerMode === 2 ? mode2Drawings : mode1Drawings;
+    }
+
+    function setActiveDrawings(nextDrawings) {
+      if (markerMode === 2) mode2Drawings = nextDrawings;
+      else mode1Drawings = nextDrawings;
+    }
+
+    function bringMarkerToFront(markerId) {
+      const list = getActiveMarkers();
+      const idx = list.findIndex((m) => m.id === markerId);
+      if (idx === -1 || idx === list.length - 1) return list[idx] || null;
+      const [item] = list.splice(idx, 1);
+      list.push(item);
+      return item;
+    }
+
+    let customLabels = {};
+
+    const FORMATIONS_A = {
+      '3-1-1': [
+        { pos: 'DF', x: 0.20, y: 0.24 }, { pos: 'DF', x: 0.20, y: 0.50 }, { pos: 'DF', x: 0.20, y: 0.76 },
+        { pos: 'MF', x: 0.34, y: 0.50 }, { pos: 'FW', x: 0.46, y: 0.50 }
+      ],
+      '2-2-1': [
+        { pos: 'DF', x: 0.22, y: 0.32 }, { pos: 'DF', x: 0.22, y: 0.68 },
+        { pos: 'MF', x: 0.36, y: 0.36 }, { pos: 'MF', x: 0.36, y: 0.64 }, { pos: 'FW', x: 0.47, y: 0.50 }
+      ],
+      '2-1-2': [
+        { pos: 'DF', x: 0.22, y: 0.32 }, { pos: 'DF', x: 0.22, y: 0.68 },
+        { pos: 'MF', x: 0.34, y: 0.50 }, { pos: 'FW', x: 0.46, y: 0.35 }, { pos: 'FW', x: 0.46, y: 0.65 }
+      ],
+      '1-3-1': [
+        { pos: 'DF', x: 0.21, y: 0.50 }, { pos: 'MF', x: 0.35, y: 0.25 },
+        { pos: 'MF', x: 0.35, y: 0.50 }, { pos: 'MF', x: 0.35, y: 0.75 }, { pos: 'FW', x: 0.47, y: 0.50 }
+      ],
+      '1-2-2': [
+        { pos: 'DF', x: 0.21, y: 0.50 }, { pos: 'MF', x: 0.34, y: 0.34 },
+        { pos: 'MF', x: 0.34, y: 0.66 }, { pos: 'FW', x: 0.46, y: 0.35 }, { pos: 'FW', x: 0.46, y: 0.65 }
+      ],
+      '1-1-3': [
+        { pos: 'DF', x: 0.20, y: 0.50 }, { pos: 'MF', x: 0.32, y: 0.50 },
+        { pos: 'FW', x: 0.46, y: 0.25 }, { pos: 'FW', x: 0.47, y: 0.50 }, { pos: 'FW', x: 0.46, y: 0.75 }
+      ]
+    };
+
+    function spreadY(count) {
+      if (count <= 0) return [];
+      if (count === 1) return [0.50];
+      if (count === 2) return [0.34, 0.66];
+      if (count === 3) return [0.24, 0.50, 0.76];
+      const list = [];
+      const minY = 0.16;
+      const maxY = 0.84;
+      for (let i = 0; i < count; i++) {
+        list.push(minY + ((maxY - minY) * i) / (count - 1));
+      }
+      return list;
+    }
+
+    function autoArrangeTeamFormation(team) {
+      const list = getActiveMarkers();
+      const dfList = list.filter((m) => m.team === team && !m.fixed && m.pos === 'DF');
+      const mfList = list.filter((m) => m.team === team && !m.fixed && m.pos === 'MF');
+      const fwList = list.filter((m) => m.team === team && !m.fixed && m.pos === 'FW');
+
+      const key = `${dfList.length}-${mfList.length}-${fwList.length}`;
+      currentFormation = key;
+
+      if (FORMATIONS_A[key]) {
+        const preset = FORMATIONS_A[key];
+        const byPos = { DF: dfList, MF: mfList, FW: fwList };
+        const posIdx = { DF: 0, MF: 0, FW: 0 };
+        preset.forEach((slot) => {
+          const target = byPos[slot.pos][posIdx[slot.pos]++];
+          if (target) {
+            target.x = team === 'A' ? slot.x : 1 - slot.x;
+            target.y = slot.y;
+          }
+        });
+      } else {
+        const xMap = { DF: 0.21, MF: 0.34, FW: 0.46 };
+        [['DF', dfList], ['MF', mfList], ['FW', fwList]].forEach(([pos, pList]) => {
+          const ys = spreadY(pList.length);
+          pList.forEach((m, i) => {
+            const baseX = xMap[pos];
+            m.x = team === 'A' ? baseX : 1 - baseX;
+            m.y = ys[i];
+          });
+        });
+      }
+
+      updateLiveFormationBadge();
+    }
+
+    function updateLiveFormationBadge() {
+      const badge = document.getElementById('liveFormationBadge');
+      if (!badge) return;
+      const list = getActiveMarkers();
+      const dfCnt = list.filter((m) => m.team === activeTeam && !m.fixed && m.pos === 'DF').length;
+      const mfCnt = list.filter((m) => m.team === activeTeam && !m.fixed && m.pos === 'MF').length;
+      const fwCnt = list.filter((m) => m.team === activeTeam && !m.fixed && m.pos === 'FW').length;
+      const teamLabel = activeTeam === 'A' ? '우리팀' : '상대팀';
+      badge.textContent = `${teamLabel}: ${dfCnt}-${mfCnt}-${fwCnt}`;
+    }
+
+    function pickDefaultCharIdByPos(pos, usedIds) {
+      const candidates = characters.filter((c) => c.pos === pos && !usedIds.has(c.id));
+      if (candidates.length > 0) return candidates[0].id;
+      const fallback = characters.find((c) => c.pos === pos) || characters[0];
+      return fallback.id;
+    }
+
+    function applyFormation(formationKey, team) {
+      const slots = FORMATIONS_A[formationKey];
+      if (!slots) return;
+      currentFormation = formationKey;
+
+      let list = getActiveMarkers();
+      const fieldMarkers = list.filter((m) => m.team === team && !m.fixed);
+
+      if (markerMode === 2 && fieldMarkers.length < slots.length) {
+        const usedIds = new Set(fieldMarkers.map((m) => m.charId));
+        list = list.filter((m) => !(m.team === team && !m.fixed));
+        slots.forEach((slot, idx) => {
+          const charId = pickDefaultCharIdByPos(slot.pos, usedIds);
+          usedIds.add(charId);
+          list.push({
+            id: `${team.toLowerCase()}-f-${Date.now()}-${idx}`,
+            team,
+            pos: slot.pos,
+            fixed: false,
+            charId,
+            x: team === 'A' ? slot.x : 1 - slot.x,
+            y: slot.y
+          });
+        });
+        setActiveMarkers(list);
+      } else {
+        slots.forEach((slot, idx) => {
+          if (!fieldMarkers[idx]) return;
+          fieldMarkers[idx].pos = slot.pos;
+          fieldMarkers[idx].x = team === 'A' ? slot.x : 1 - slot.x;
+          fieldMarkers[idx].y = slot.y;
+        });
+      }
+
+      syncFixedGKPositions();
+      updateLiveFormationBadge();
+      renderCharDock();
+      render();
+    }
+
+    function syncFixedGKPositions() {
+      const list = getActiveMarkers();
+      const gkA = list.find((m) => m.id === 'a-gk');
+      const gkB = list.find((m) => m.id === 'b-gk');
+      if (gkA) { gkA.x = 0.06; gkA.y = 0.50; }
+      if (gkB) { gkB.x = 0.94; gkB.y = 0.50; }
+    }
+
+    function isMarkerVisible(m) {
+      if (courtMode === 'half' && m.id === 'a-gk') return false;
+      return true;
+    }
+
+    function updateZoneStatusText() {
+      const statusEl = document.getElementById('zoneStatusBar');
+      if (!statusEl) return;
+      const curDrawings = getActiveDrawings();
+      if (selectedZoneIndex !== null && curDrawings[selectedZoneIndex]) {
+        statusEl.textContent = `영역 #${selectedZoneIndex + 1} 선택됨 · 경기장 선수 또는 하단 캐릭터를 누르면 영역에 크게 희미하게 표시됩니다`;
+        statusEl.className = 'text-[11px] text-amber-300 font-semibold text-center';
+      } else {
+        statusEl.textContent = '시야·방어각은 선수 마커를 눌러 시작 · 영역은 자유롭게 그린 뒤 선수를 선택하면 영역에 크게 희미하게 표시됩니다';
+        statusEl.className = 'text-[11px] text-slate-400 text-center';
+      }
+    }
+
+    function applyPlayerToSelectedZone(playerMarker, charObj) {
+      const curDrawings = getActiveDrawings();
+      if (selectedZoneIndex === null || !curDrawings[selectedZoneIndex]) return false;
+      const z = curDrawings[selectedZoneIndex];
+      if (z.type !== 'zone') return false;
+
+      if (playerMarker) {
+        z.markerId = playerMarker.id;
+        z.charId = playerMarker.charId || charObj?.id || 1;
+        z.pos = playerMarker.pos;
+        z.team = playerMarker.team;
+      } else if (charObj) {
+        z.markerId = `dock-char-${charObj.id}-${Date.now()}`;
+        z.charId = charObj.id;
+        z.pos = charObj.pos;
+        z.team = activeTeam;
+      }
+      updateZoneStatusText();
+      render();
+      return true;
+    }
+
+    function renderCharDock() {
+      const dock = document.getElementById('charDock');
+      if (!dock) return;
+      dock.innerHTML = '';
+
+      const list = getActiveMarkers();
+
+      characters.forEach((c) => {
+        const posColor = POS_COLORS[c.pos] || '#3b82f6';
+        const isOnPitch = list.some((m) => m.team === activeTeam && !m.fixed && m.charId === c.id);
+
+        const item = document.createElement('div');
+        item.className = 'char-dock-item' + (isOnPitch ? ' on-pitch' : '');
+
+        const ring = document.createElement('div');
+        ring.className = 'char-avatar-ring';
+        ring.style.borderColor = posColor;
+
+        if (c.imgData) {
+          const img = document.createElement('img');
+          img.src = c.imgData;
+          img.className = 'w-full h-full object-cover';
+          ring.appendChild(img);
+        } else {
+          ring.innerHTML = `
+            <svg viewBox="0 0 60 60" class="w-full h-full">
+              <rect width="60" height="60" fill="${posColor}33" />
+              <circle cx="30" cy="34" r="15" fill="${c.skin}" />
+              <path d="M14 28 Q30 6 46 28 Q30 20 14 28 Z" fill="${c.hair}" />
+              <circle cx="24" cy="34" r="2.2" fill="#0f172a" />
+              <circle cx="36" cy="34" r="2.2" fill="#0f172a" />
+            </svg>
+          `;
+        }
+
+        const nameEl = document.createElement('span');
+        nameEl.className = 'text-[11px] font-bold whitespace-nowrap';
+        nameEl.style.color = activeTeam === 'B' ? '#64748b' : '#ffffff';
+        nameEl.textContent = c.name;
+
+        const badge = document.createElement('span');
+        badge.className = 'text-[9px] font-bold px-1.5 rounded-full';
+        badge.style.background = isOnPitch ? '#16a34a' : '#334155';
+        badge.style.color = '#ffffff';
+        badge.textContent = isOnPitch ? '배치됨 (빼기)' : '추가';
+
+        item.appendChild(ring);
+        item.appendChild(nameEl);
+        item.appendChild(badge);
+
+        item.addEventListener('click', () => {
+          if (applyPlayerToSelectedZone(null, c)) {
+            return;
+          }
+
+          const curList = getActiveMarkers();
+          const idx = curList.findIndex((m) => m.team === activeTeam && !m.fixed && m.charId === c.id);
+          if (idx !== -1) {
+            const removed = curList.splice(idx, 1)[0];
+            if (selectedMarkerId === removed.id) selectedMarkerId = null;
+          } else {
+            const newMarker = {
+              id: `${activeTeam.toLowerCase()}-c-${c.id}-${Date.now()}`,
+              team: activeTeam,
+              pos: c.pos,
+              fixed: false,
+              charId: c.id,
+              x: 0.5,
+              y: 0.5
+            };
+            curList.push(newMarker);
+            selectedMarkerId = newMarker.id;
+          }
+          autoArrangeTeamFormation(activeTeam);
+          renderCharDock();
+          render();
+        });
+
+        dock.appendChild(item);
+      });
+
+      updateLiveFormationBadge();
+    }
+    renderCharDock();
+
+    const canvas = document.getElementById('tacticsCanvas');
+    const ctx = canvas.getContext('2d');
+
+    function getNormPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
+        y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height))
+      };
+    }
+
+    function findMarkerAt(nx, ny) {
+      const list = getActiveMarkers();
+      const w = canvas.width;
+      const h = canvas.height;
+      const px = nx * w;
+      const py = ny * h;
+      const radius = Math.min(w, h) * 0.032;
+
+      for (let i = list.length - 1; i >= 0; i--) {
+        const m = list[i];
+        if (!isMarkerVisible(m)) continue;
+        const r = m.team === 'BALL' ? radius * 0.72 : radius;
+        if (Math.hypot(px - m.x * w, py - m.y * h) <= r + 4) return m;
+      }
+      return null;
+    }
+
+    // 닫힌 영역 곡선 경로 생성 헬퍼 (끝점이 떨어져도 직선 대신 부드러운 곡선으로 연결)
+    function traceClosedZonePath(pts) {
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length - 1; i++) {
+        const midX = (pts[i].x + pts[i + 1].x) / 2;
+        const midY = (pts[i].y + pts[i + 1].y) / 2;
+        ctx.quadraticCurveTo(pts[i].x, pts[i].y, midX, midY);
+      }
+      const last = pts[pts.length - 1];
+      const first = pts[0];
+      const bridgeMidX = (last.x + first.x) / 2;
+      const bridgeMidY = (last.y + first.y) / 2;
+      ctx.quadraticCurveTo(last.x, last.y, bridgeMidX, bridgeMidY);
+      ctx.quadraticCurveTo(bridgeMidX, bridgeMidY, first.x, first.y);
+      ctx.closePath();
+    }
+
+    function findZoneAt(nx, ny) {
+      const curDrawings = getActiveDrawings();
+      const w = canvas.width;
+      const h = canvas.height;
+      const px = nx * w;
+      const py = ny * h;
+
+      for (let i = curDrawings.length - 1; i >= 0; i--) {
+        const d = curDrawings[i];
+        if (d.type !== 'zone') continue;
+        if (d.points && d.points.length >= 3) {
+          const pts = d.points.map((p) => ({ x: p.x * w, y: p.y * h }));
+          traceClosedZonePath(pts);
+          if (ctx.isPointInPath(px, py) || ctx.isPointInStroke(px, py)) {
+            return i;
+          }
+        }
+      }
+      return -1;
+    }
+
+    let draggingMarker = null;
+    let activeDrawing = null;
+
+    canvas.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      if (markerMode !== 2) return;
+      const pt = getNormPos(e);
+      const hit = findMarkerAt(pt.x, pt.y);
+      if (hit && !hit.fixed && hit.team !== 'BALL') {
+        const team = hit.team;
+        const nextList = getActiveMarkers().filter((m) => m.id !== hit.id);
+        setActiveMarkers(nextList);
+        if (selectedMarkerId === hit.id) selectedMarkerId = null;
+        autoArrangeTeamFormation(team);
+        renderCharDock();
+        render();
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedMarkerId && markerMode === 2) {
+        if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+        const list = getActiveMarkers();
+        const target = list.find((m) => m.id === selectedMarkerId);
+        if (target && !target.fixed && target.team !== 'BALL') {
+          const team = target.team;
+          setActiveMarkers(list.filter((m) => m.id !== target.id));
+          selectedMarkerId = null;
+          autoArrangeTeamFormation(team);
+          renderCharDock();
+          render();
+        }
+      }
+    });
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.button === 2) return;
+      const pt = getNormPos(e);
+      canvas.setPointerCapture(e.pointerId);
+
+      if (selectedZoneIndex !== null) {
+        const hitMarker = findMarkerAt(pt.x, pt.y);
+        if (hitMarker && hitMarker.team !== 'BALL') {
+          applyPlayerToSelectedZone(hitMarker, null);
+          selectedZoneIndex = null;
+          updateZoneStatusText();
+          render();
+          return;
+        }
+      }
+
+      if (tool === 'move') {
+        const hit = findMarkerAt(pt.x, pt.y);
+        if (hit && !hit.fixed) {
+          const movedToTop = bringMarkerToFront(hit.id) || hit;
+          selectedMarkerId = markerMode === 2 ? movedToTop.id : null;
+          draggingMarker = movedToTop;
+          canvas.classList.add('dragging');
+          render();
+        } else {
+          const zoneIdx = findZoneAt(pt.x, pt.y);
+          selectedZoneIndex = zoneIdx !== -1 ? zoneIdx : null;
+          selectedMarkerId = null;
+          updateZoneStatusText();
+          render();
+        }
+      } else if (tool === 'eraser') {
+        const curDrawings = getActiveDrawings();
+        const w = canvas.width;
+        const h = canvas.height;
+        const px = pt.x * w;
+        const py = pt.y * h;
+        const idx = curDrawings.findIndex((d) => {
+          if (d.points && d.points.length) {
+            return d.points.some((p) => Math.hypot(p.x * w - px, p.y * h - py) < 18);
+          }
+          const mx = ((d.x1 ?? 0) + (d.x2 ?? d.x1 ?? 0)) / 2 * w;
+          const my = ((d.y1 ?? 0) + (d.y2 ?? d.y1 ?? 0)) / 2 * h;
+          return Math.hypot(mx - px, my - py) < 36;
+        });
+        if (idx !== -1) {
+          curDrawings.splice(idx, 1);
+          selectedZoneIndex = null;
+          updateZoneStatusText();
+          render();
+        }
+      } else if (tool === 'cone') {
+        const hit = findMarkerAt(pt.x, pt.y);
+        if (!hit || hit.team === 'BALL') return;
+        activeDrawing = {
+          type: 'cone',
+          color,
+          lineStyle,
+          x1: hit.x,
+          y1: hit.y,
+          x2: pt.x,
+          y2: pt.y,
+          angleDeg: coneAngleDeg,
+          markerId: hit.id
+        };
+      } else if (tool === 'arrow') {
+        activeDrawing = {
+          type: 'arrow',
+          color,
+          lineStyle,
+          x1: pt.x,
+          y1: pt.y,
+          x2: pt.x,
+          y2: pt.y,
+          points: [pt]
+        };
+      } else if (tool === 'zone') {
+        const clickedZone = findZoneAt(pt.x, pt.y);
+        if (clickedZone !== -1 && selectedZoneIndex !== clickedZone) {
+          selectedZoneIndex = clickedZone;
+          updateZoneStatusText();
+          render();
+          return;
+        }
+        selectedZoneIndex = null;
+        updateZoneStatusText();
+        activeDrawing = {
+          type: 'zone',
+          color,
+          lineStyle: 'free',
+          closed: false,
+          x1: pt.x,
+          y1: pt.y,
+          x2: pt.x,
+          y2: pt.y,
+          points: [pt],
+          markerId: null,
+          charId: null,
+          pos: null,
+          team: null
+        };
+      }
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      const pt = getNormPos(e);
+      if (draggingMarker && !draggingMarker.fixed) {
+        draggingMarker.x = Math.max(0.03, Math.min(0.97, pt.x));
+        draggingMarker.y = Math.max(0.05, Math.min(0.95, pt.y));
+        render();
+      } else if (activeDrawing) {
+        activeDrawing.x2 = pt.x;
+        activeDrawing.y2 = pt.y;
+        if (activeDrawing.points) {
+          const last = activeDrawing.points[activeDrawing.points.length - 1];
+          if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) > 0.004) {
+            activeDrawing.points.push(pt);
+          }
+        }
+        render();
+      }
+    });
+
+    canvas.addEventListener('pointerup', () => {
+      if (draggingMarker) {
+        draggingMarker = null;
+        canvas.classList.remove('dragging');
+        render();
+      }
+      if (activeDrawing) {
+        const moved = Math.hypot(activeDrawing.x2 - activeDrawing.x1, activeDrawing.y2 - activeDrawing.y1) > 0.01 ||
+          (activeDrawing.points && activeDrawing.points.length > 2);
+        if (moved) {
+          if (activeDrawing.type === 'zone') {
+            activeDrawing.closed = true;
+          }
+          const curDrawings = getActiveDrawings();
+          curDrawings.push(activeDrawing);
+          if (activeDrawing.type === 'zone') {
+            selectedZoneIndex = curDrawings.length - 1;
+            updateZoneStatusText();
+          }
+        }
+        activeDrawing = null;
+        render();
+      }
+    });
+
+    canvas.addEventListener('dblclick', (e) => {
+      if (markerMode !== 2) return;
+      const pt = getNormPos(e);
+      const hit = findMarkerAt(pt.x, pt.y);
+      if (!hit || hit.team === 'BALL' || hit.fixed) return;
+      openMarkerEditModal(hit);
+    });
+
+    function drawPitch() {
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.fillStyle = '#14532d';
+      ctx.fillRect(0, 0, w, h);
+
+      const pad = Math.min(w, h) * 0.04;
+      const pw = w - pad * 2;
+      const ph = h - pad * 2;
+
+      const stripes = 10;
+      const sw = pw / stripes;
+      for (let i = 0; i < stripes; i++) {
+        ctx.fillStyle = i % 2 === 0 ? '#15803d' : '#166534';
+        ctx.fillRect(pad + i * sw, pad, sw, ph);
+      }
+
+      if (courtMode === 'full' && watermarkImg.complete && watermarkImg.naturalWidth > 0) {
+        ctx.save();
+        ctx.globalAlpha = 0.16;
+        const size = Math.min(pw, ph) * 0.24;
+        ctx.drawImage(watermarkImg, w / 2 - size / 2, h / 2 - size / 2, size, size);
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([]);
+      ctx.strokeRect(pad, pad, pw, ph);
+
+      if (courtMode === 'full') {
+        ctx.beginPath();
+        ctx.moveTo(w / 2, pad);
+        ctx.lineTo(w / 2, pad + ph);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(w / 2, h / 2, ph * 0.16, 0, Math.PI * 2);
+        ctx.stroke();
+
+        const boxW = pw * 0.16;
+        const boxH = ph * 0.52;
+        ctx.strokeRect(pad, h / 2 - boxH / 2, boxW, boxH);
+        ctx.strokeRect(pad + pw - boxW, h / 2 - boxH / 2, boxW, boxH);
+
+        const gBoxW = pw * 0.06;
+        const gBoxH = ph * 0.28;
+        ctx.strokeRect(pad, h / 2 - gBoxH / 2, gBoxW, gBoxH);
+        ctx.strokeRect(pad + pw - gBoxW, h / 2 - gBoxH / 2, gBoxW, gBoxH);
+      } else {
+        ctx.beginPath();
+        ctx.arc(pad, h / 2, ph * 0.18, -Math.PI / 2, Math.PI / 2);
+        ctx.stroke();
+
+        const boxW = pw * 0.24;
+        const boxH = ph * 0.58;
+        ctx.strokeRect(pad + pw - boxW, h / 2 - boxH / 2, boxW, boxH);
+
+        const gBoxW = pw * 0.09;
+        const gBoxH = ph * 0.30;
+        ctx.strokeRect(pad + pw - gBoxW, h / 2 - gBoxH / 2, gBoxW, gBoxH);
+      }
+      ctx.restore();
+    }
+
+    function applyLineStyle(style) {
+      if (style === 'dashed') ctx.setLineDash([10, 7]);
+      else ctx.setLineDash([]);
+    }
+
+    function drawArrowHead(fromX, fromY, toX, toY, col) {
+      const angle = Math.atan2(toY - fromY, toX - fromX);
+      const len = 14;
+      ctx.save();
+      ctx.setLineDash([]);
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(toX, toY);
+      ctx.lineTo(toX - len * Math.cos(angle - Math.PI / 6), toY - len * Math.sin(angle - Math.PI / 6));
+      ctx.lineTo(toX - len * Math.cos(angle + Math.PI / 6), toY - len * Math.sin(angle + Math.PI / 6));
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawCoverCircleImage(img, cx, cy, r) {
+      const iw = img.naturalWidth || img.width;
+      const ih = img.naturalHeight || img.height;
+      if (!iw || !ih) return;
+      const scale = Math.max((r * 2) / iw, (r * 2) / ih);
+      const dw = iw * scale;
+      const dh = ih * scale;
+      ctx.drawImage(img, cx - dw / 2, cy - dh / 2, dw, dh);
+    }
+
+    function drawLargeZonePlayerFill(d, pts, isSelectedZone) {
+      if (!d.markerId && !isSelectedZone) return;
+      const list = getActiveMarkers();
+      const linked = d.markerId ? list.find((m) => m.id === d.markerId) : null;
+      const posKey = linked ? linked.pos : (d.pos || 'MF');
+      const teamKey = linked ? linked.team : (d.team || 'A');
+      const charId = linked ? linked.charId : d.charId;
+      const posColor = POS_COLORS[posKey] || '#3b82f6';
+      const isTeamA = teamKey === 'A';
+      const labelText = (d.markerId && customLabels[d.markerId]) || (
+        markerMode === 2
+          ? ((characters.find((c) => c.id === charId) || characters[0])?.name || POS_LABELS[posKey])
+          : (POS_LABELS[posKey] || posKey)
+      );
+
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      pts.forEach((p) => {
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.y > maxY) maxY = p.y;
+      });
+      const zw = maxX - minX;
+      const zh = maxY - minY;
+      if (zw < 20 || zh < 20) return;
+
+      const cx = (minX + maxX) / 2;
+      const cy = (minY + maxY) / 2;
+      const bigR = Math.max(zw, zh) * 0.48;
+
+      ctx.save();
+      traceClosedZonePath(pts);
+      ctx.clip();
+
+      if (!d.markerId) {
+        ctx.globalAlpha = 0.28;
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 14px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('선수 선택 대기중', cx, cy);
+        ctx.restore();
+        return;
+      }
+
+      const charObj = characters.find((c) => c.id === charId) || characters[0];
+
+      if (markerMode === 2) {
+        ctx.globalAlpha = 0.26;
+        if (charObj && loadedCharImages[charObj.id]) {
+          drawCoverCircleImage(loadedCharImages[charObj.id], cx, cy, bigR);
+        } else if (charObj) {
+          ctx.fillStyle = posColor;
+          ctx.beginPath();
+          ctx.arc(cx, cy, bigR, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = charObj.skin;
+          ctx.beginPath();
+          ctx.arc(cx, cy + bigR * 0.10, bigR * 0.54, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = charObj.hair;
+          ctx.beginPath();
+          ctx.arc(cx, cy - bigR * 0.14, bigR * 0.60, Math.PI, 0);
+          ctx.fill();
+
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath();
+          ctx.arc(cx - bigR * 0.2, cy + bigR * 0.10, bigR * 0.08, 0, Math.PI * 2);
+          ctx.arc(cx + bigR * 0.2, cy + bigR * 0.10, bigR * 0.08, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else {
+        ctx.globalAlpha = 0.22;
+        ctx.beginPath();
+        ctx.arc(cx, cy, bigR * 0.72, 0, Math.PI * 2);
+        if (isTeamA) {
+          ctx.fillStyle = posColor;
+          ctx.fill();
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = '#ffffff';
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = '#1e293b';
+          ctx.fill();
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = posColor;
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = isTeamA ? (posKey === 'GK' ? '#0f172a' : '#ffffff') : posColor;
+        ctx.font = `bold ${Math.max(16, Math.round(bigR * 0.36))}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(labelText, cx, cy);
+      }
+
+      ctx.restore();
+    }
+
+    function drawSingleDrawing(d, idx = -1) {
+      const list = getActiveMarkers();
+      const w = canvas.width;
+      const h = canvas.height;
+      const isSelectedZone = d.type === 'zone' && idx !== -1 && selectedZoneIndex === idx;
+      ctx.save();
+      ctx.strokeStyle = isSelectedZone ? '#38bdf8' : (d.color || '#ffffff');
+      ctx.lineWidth = isSelectedZone ? 3.5 : 3;
+
+      if (d.type === 'cone') {
+        let sx = d.x1 * w;
+        let sy = d.y1 * h;
+        if (d.markerId) {
+          const linked = list.find((m) => m.id === d.markerId);
+          if (linked && isMarkerVisible(linked)) {
+            sx = linked.x * w;
+            sy = linked.y * h;
+          }
+        }
+        const ex = d.x2 * w;
+        const ey = d.y2 * h;
+        const radius = Math.hypot(ex - sx, ey - sy);
+        const centerAngle = Math.atan2(ey - sy, ex - sx);
+        const halfRad = ((d.angleDeg || 35) * Math.PI) / 360;
+
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.arc(sx, sy, radius, centerAngle - halfRad, centerAngle + halfRad);
+        ctx.closePath();
+        ctx.fillStyle = (d.color || '#ffffff') + '33';
+        ctx.fill();
+        applyLineStyle(d.lineStyle);
+        ctx.stroke();
+      } else if (d.type === 'zone') {
+        const rawPts = (d.points && d.points.length > 0) ? d.points : [{ x: d.x1, y: d.y1 }];
+        const pts = rawPts.map((p) => ({ x: p.x * w, y: p.y * h }));
+
+        if (d.closed && pts.length > 2) {
+          // 끝점이 안 이어졌어도 직선 대신 곡선으로 부드럽게 이어 닫음
+          traceClosedZonePath(pts);
+          ctx.fillStyle = (d.color || '#ffffff') + '26';
+          ctx.fill();
+          drawLargeZonePlayerFill(d, pts, isSelectedZone);
+          ctx.setLineDash([]);
+          ctx.stroke();
+        } else {
+          // 그리는 중에는 열린 곡선으로만 표시
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y);
+          for (let i = 1; i < pts.length - 1; i++) {
+            const midX = (pts[i].x + pts[i + 1].x) / 2;
+            const midY = (pts[i].y + pts[i + 1].y) / 2;
+            ctx.quadraticCurveTo(pts[i].x, pts[i].y, midX, midY);
+          }
+          const last = pts[pts.length - 1];
+          ctx.lineTo(last.x, last.y);
+          ctx.setLineDash([]);
+          ctx.stroke();
+        }
+      } else if (d.type === 'arrow') {
+        applyLineStyle(d.lineStyle);
+        if (d.lineStyle === 'free' && d.points && d.points.length > 1) {
+          const pts = d.points.map((p) => ({ x: p.x * w, y: p.y * h }));
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y);
+          for (let i = 1; i < pts.length - 1; i++) {
+            const midX = (pts[i].x + pts[i + 1].x) / 2;
+            const midY = (pts[i].y + pts[i + 1].y) / 2;
+            ctx.quadraticCurveTo(pts[i].x, pts[i].y, midX, midY);
+          }
+          const last = pts[pts.length - 1];
+          const prev = pts[pts.length - 2];
+          ctx.lineTo(last.x, last.y);
+          ctx.stroke();
+          drawArrowHead(prev.x, prev.y, last.x, last.y, d.color || '#ffffff');
+        } else {
+          const x1 = d.x1 * w;
+          const y1 = d.y1 * h;
+          const x2 = d.x2 * w;
+          const y2 = d.y2 * h;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+          drawArrowHead(x1, y1, x2, y2, d.color || '#ffffff');
+        }
+      }
+      ctx.restore();
+    }
+
+    function drawBall(m) {
+      const w = canvas.width;
+      const h = canvas.height;
+      const cx = m.x * w;
+      const cy = m.y * h;
+      const r = Math.min(w, h) * 0.024;
+
+      ctx.save();
+
+      ctx.beginPath();
+      ctx.ellipse(cx + r * 0.14, cy + r * 0.22, r * 0.96, r * 0.86, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+      ctx.fill();
+
+      const grad = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.35, r * 0.15, cx, cy, r);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.75, '#f1f5f9');
+      grad.addColorStop(1, '#cbd5e1');
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#0f172a';
+      ctx.stroke();
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r - 1, 0, Math.PI * 2);
+      ctx.clip();
+
+      const pentR = r * 0.35;
+      const pentPts = [];
+      for (let i = 0; i < 5; i++) {
+        const ang = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+        pentPts.push({
+          x: cx + Math.cos(ang) * pentR,
+          y: cy + Math.sin(ang) * pentR
+        });
+      }
+
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1.4;
+      pentPts.forEach((pt, idx) => {
+        const ang = -Math.PI / 2 + (idx * Math.PI * 2) / 5;
+        ctx.beginPath();
+        ctx.moveTo(pt.x, pt.y);
+        ctx.lineTo(cx + Math.cos(ang) * r * 1.15, cy + Math.sin(ang) * r * 1.15);
+        ctx.stroke();
+
+        const side1Ang = ang - Math.PI / 5;
+        const side2Ang = ang + Math.PI / 5;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(side1Ang) * r * 0.85, cy + Math.sin(side1Ang) * r * 0.85);
+        ctx.lineTo(cx + Math.cos(ang) * r * 1.05, cy + Math.sin(ang) * r * 1.05);
+        ctx.lineTo(cx + Math.cos(side2Ang) * r * 0.85, cy + Math.sin(side2Ang) * r * 0.85);
+        ctx.closePath();
+        ctx.fill();
+      });
+
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      pentPts.forEach((pt, idx) => {
+        if (idx === 0) ctx.moveTo(pt.x, pt.y);
+        else ctx.lineTo(pt.x, pt.y);
+      });
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.beginPath();
+      ctx.ellipse(cx - r * 0.32, cy - r * 0.36, r * 0.34, r * 0.18, -Math.PI / 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+      ctx.restore();
+    }
+
+    function drawPlayerMarker(m) {
+      if (!isMarkerVisible(m)) return;
+      const w = canvas.width;
+      const h = canvas.height;
+      const cx = m.x * w;
+      const cy = m.y * h;
+      const r = Math.min(w, h) * 0.032;
+      const posColor = POS_COLORS[m.pos] || '#3b82f6';
+      const isTeamA = m.team === 'A';
+      const isGK = m.pos === 'GK';
+
+      ctx.save();
+
+      if (markerMode === 2 && !isGK) {
+        const charObj = characters.find((c) => c.id === m.charId) || characters[0];
+        const ringColor = POS_COLORS[m.pos] || POS_COLORS[charObj.pos] || posColor;
+        const labelText = customLabels[m.id] || charObj.name;
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * 1.15, 0, Math.PI * 2);
+        ctx.fillStyle = isTeamA ? '#0f172a' : '#1e293b';
+        ctx.fill();
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = isTeamA ? ringColor : '#475569';
+        ctx.stroke();
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * 0.98, 0, Math.PI * 2);
+        ctx.clip();
+
+        if (loadedCharImages[charObj.id]) {
+          drawCoverCircleImage(loadedCharImages[charObj.id], cx, cy, r * 0.98);
+        } else {
+          ctx.fillStyle = isTeamA ? ringColor + '33' : '#0f172a';
+          ctx.fillRect(cx - r * 1.1, cy - r * 1.1, r * 2.2, r * 2.2);
+
+          ctx.fillStyle = charObj.skin;
+          ctx.beginPath();
+          ctx.arc(cx, cy + r * 0.10, r * 0.54, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = charObj.hair;
+          ctx.beginPath();
+          ctx.arc(cx, cy - r * 0.14, r * 0.60, Math.PI, 0);
+          ctx.fill();
+
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath();
+          ctx.arc(cx - r * 0.2, cy + r * 0.10, r * 0.08, 0, Math.PI * 2);
+          ctx.arc(cx + r * 0.2, cy + r * 0.10, r * 0.08, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        const badgeY = cy + r * 1.44;
+        ctx.font = 'bold 11px sans-serif';
+        const tw = ctx.measureText(labelText).width + 10;
+        ctx.fillStyle = isTeamA ? 'rgba(15, 23, 42, 0.92)' : '#ffffff';
+        ctx.beginPath();
+        ctx.roundRect(cx - tw / 2, badgeY - 8, tw, 16, 6);
+        ctx.fill();
+
+        ctx.fillStyle = isTeamA ? '#ffffff' : '#475569';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(labelText, cx, badgeY);
+      } else {
+        const labelText = POS_LABELS[m.pos] || m.pos;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        if (isTeamA) {
+          ctx.fillStyle = posColor;
+          ctx.fill();
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = '#ffffff';
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = '#1e293b';
+          ctx.fill();
+          ctx.lineWidth = 3.5;
+          ctx.strokeStyle = posColor;
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = isTeamA ? (isGK ? '#0f172a' : '#ffffff') : posColor;
+        ctx.font = `bold ${Math.max(11, Math.round(r * 0.56))}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(labelText, cx, cy);
+      }
+
+      ctx.restore();
+    }
+
+    function render() {
+      drawPitch();
+      const curDrawings = getActiveDrawings();
+      curDrawings.forEach((d, idx) => drawSingleDrawing(d, idx));
+      if (activeDrawing) drawSingleDrawing(activeDrawing, -1);
+      const list = getActiveMarkers();
+      list.forEach((m) => {
+        if (m.team !== 'BALL') drawPlayerMarker(m);
+      });
+      list.forEach((m) => {
+        if (m.team === 'BALL') drawBall(m);
+      });
+    }
+
+    document.querySelectorAll('#toolBar .toolbar-btn[data-tool]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#toolBar .toolbar-btn[data-tool]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        tool = btn.dataset.tool;
+        canvas.classList.toggle('drawing-mode', tool !== 'move');
+      });
+    });
+
+    document.querySelectorAll('.color-dot').forEach((dot) => {
+      dot.addEventListener('click', () => {
+        document.querySelectorAll('.color-dot').forEach((d) => d.classList.remove('active'));
+        dot.classList.add('active');
+        color = dot.dataset.color;
+      });
+    });
+
+    document.querySelectorAll('[data-line]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-line]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        lineStyle = btn.dataset.line;
+      });
+    });
+
+    const coneInput = document.getElementById('coneAngleInput');
+    const coneVal = document.getElementById('coneAngleValue');
+    coneInput.addEventListener('input', () => {
+      coneAngleDeg = Number(coneInput.value);
+      coneVal.textContent = `${coneAngleDeg}°`;
+    });
+
+    function updateMarkerModeUI() {
+      document.getElementById('btnMarkerMode1').classList.toggle('active', markerMode === 1);
+      document.getElementById('btnMarkerMode2').classList.toggle('active', markerMode === 2);
+      document.getElementById('charDockWrap').classList.toggle('hidden', markerMode !== 2);
+      activeDrawing = null;
+      selectedZoneIndex = null;
+      updateZoneStatusText();
+      if (markerMode === 1) {
+        selectedMarkerId = null;
+      }
+      syncFixedGKPositions();
+      updateLiveFormationBadge();
+      renderCharDock();
+      render();
+    }
+
+    document.getElementById('btnMarkerMode1').addEventListener('click', () => {
+      markerMode = 1;
+      updateMarkerModeUI();
+    });
+
+    document.getElementById('btnMarkerMode2').addEventListener('click', () => {
+      markerMode = 2;
+      updateMarkerModeUI();
+    });
+
+    document.getElementById('btnFullCourt').addEventListener('click', () => {
+      courtMode = 'full';
+      document.getElementById('btnFullCourt').classList.add('active');
+      document.getElementById('btnHalfCourt').classList.remove('active');
+      syncFixedGKPositions();
+      render();
+    });
+
+    document.getElementById('btnHalfCourt').addEventListener('click', () => {
+      courtMode = 'half';
+      document.getElementById('btnHalfCourt').classList.add('active');
+      document.getElementById('btnFullCourt').classList.remove('active');
+      syncFixedGKPositions();
+      render();
+    });
+
+    document.getElementById('btnTeamA').addEventListener('click', () => {
+      activeTeam = 'A';
+      document.getElementById('btnTeamA').classList.add('active');
+      document.getElementById('btnTeamB').classList.remove('active');
+      renderCharDock();
+    });
+
+    document.getElementById('btnTeamB').addEventListener('click', () => {
+      activeTeam = 'B';
+      document.getElementById('btnTeamB').classList.add('active');
+      document.getElementById('btnTeamA').classList.remove('active');
+      renderCharDock();
+    });
+
+    document.querySelectorAll('.formation-btn').forEach((btn) => {
+      btn.addEventListener('click', () => applyFormation(btn.dataset.formation, activeTeam));
+    });
+
+    document.getElementById('btnUndo').addEventListener('click', () => {
+      getActiveDrawings().pop();
+      selectedZoneIndex = null;
+      updateZoneStatusText();
+      render();
+    });
+
+    document.getElementById('btnClearDrawings').addEventListener('click', () => {
+      setActiveDrawings([]);
+      selectedZoneIndex = null;
+      updateZoneStatusText();
+      render();
+    });
+
+    document.getElementById('btnResetAll').addEventListener('click', () => {
+      if (markerMode === 2) {
+        mode2Markers = createBaseFixedMarkers();
+        mode2Drawings = [];
+      } else {
+        mode1Markers = createInitialMode1Markers();
+        mode1Drawings = [];
+      }
+      customLabels = {};
+      selectedMarkerId = null;
+      selectedZoneIndex = null;
+      updateZoneStatusText();
+      renderCharDock();
+      render();
+    });
+
+    document.getElementById('btnSavePng').addEventListener('click', () => {
+      const link = document.createElement('a');
+      link.download = `fsf2-architect-${courtMode}-${currentFormation}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    });
+
+    document.getElementById('btnFullscreen').addEventListener('click', () => {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    });
+
+    const charModal = document.getElementById('charModal');
+    const charGrid = document.getElementById('charGrid');
+
+    function openCharModal() {
+      charGrid.innerHTML = '';
+      characters.forEach((c, idx) => {
+        const posColor = POS_COLORS[c.pos];
+        const card = document.createElement('div');
+        card.className = 'bg-slate-800 rounded-lg p-2.5 flex flex-col gap-2 border-2';
+        card.style.borderColor = posColor;
+        card.innerHTML = `
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-white">${c.name}</span>
+            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded" style="background:${posColor}; color:#fff;">${POS_LABELS[c.pos]}</span>
+          </div>
+          <label class="toolbar-btn text-center cursor-pointer">
+            이미지 업로드
+            <input type="file" accept="image/*" data-idx="${idx}" class="char-img-input hidden" />
+          </label>
+        `;
+        charGrid.appendChild(card);
+      });
+
+      charGrid.querySelectorAll('.char-img-input').forEach((inp) => {
+        inp.addEventListener('change', (e) => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          const i = Number(e.target.dataset.idx);
+          const reader = new FileReader();
+          reader.onload = () => {
+            const dataUrl = reader.result;
+            characters[i].imgData = dataUrl;
+            try {
+              localStorage.setItem('fsf2_architect_chars_v4', JSON.stringify(characters));
+            } catch (_) {}
+            const img = new Image();
+            img.onload = () => {
+              loadedCharImages[characters[i].id] = img;
+              renderCharDock();
+              render();
+            };
+            img.src = dataUrl;
+          };
+          reader.readAsDataURL(file);
+        });
+      });
+
+      charModal.classList.remove('hidden');
+      charModal.classList.add('flex');
+    }
+
+    document.getElementById('btnCharManager').addEventListener('click', openCharModal);
+    document.getElementById('btnCloseCharModal').addEventListener('click', () => {
+      charModal.classList.add('hidden');
+      charModal.classList.remove('flex');
+    });
+
+    const markerEditModal = document.getElementById('markerEditModal');
+    let editingMarker = null;
+    let tempEditPos = 'FW';
+
+    function openMarkerEditModal(m) {
+      editingMarker = m;
+      tempEditPos = m.pos;
+      document.getElementById('editMarkerLabel').value = customLabels[m.id] || '';
+      const sel = document.getElementById('editCharSelect');
+      sel.innerHTML = characters.map((c) => `<option value="${c.id}" ${c.id === m.charId ? 'selected' : ''}>${c.name} (${POS_LABELS[c.pos]})</option>`).join('');
+      document.querySelectorAll('#editPosButtons [data-pos]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.pos === tempEditPos);
+      });
+      markerEditModal.classList.remove('hidden');
+      markerEditModal.classList.add('flex');
+    }
+
+    document.querySelectorAll('#editPosButtons [data-pos]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        tempEditPos = btn.dataset.pos;
+        document.querySelectorAll('#editPosButtons [data-pos]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+      });
+    });
+
+    document.getElementById('btnRemoveMarker').addEventListener('click', () => {
+      if (!editingMarker || editingMarker.fixed) return;
+      const team = editingMarker.team;
+      setActiveMarkers(getActiveMarkers().filter((m) => m.id !== editingMarker.id));
+      if (selectedMarkerId === editingMarker.id) selectedMarkerId = null;
+      markerEditModal.classList.add('hidden');
+      markerEditModal.classList.remove('flex');
+      editingMarker = null;
+      autoArrangeTeamFormation(team);
+      renderCharDock();
+      render();
+    });
+
+    document.getElementById('btnCancelMarkerEdit').addEventListener('click', () => {
+      markerEditModal.classList.add('hidden');
+      markerEditModal.classList.remove('flex');
+      editingMarker = null;
+    });
+
+    document.getElementById('btnSaveMarkerEdit').addEventListener('click', () => {
+      if (!editingMarker) return;
+      const val = document.getElementById('editMarkerLabel').value.trim();
+      if (val) customLabels[editingMarker.id] = val;
+      else delete customLabels[editingMarker.id];
+      editingMarker.pos = tempEditPos;
+      editingMarker.charId = Number(document.getElementById('editCharSelect').value);
+      const team = editingMarker.team;
+      markerEditModal.classList.add('hidden');
+      markerEditModal.classList.remove('flex');
+      editingMarker = null;
+      autoArrangeTeamFormation(team);
+      renderCharDock();
+      render();
+    });
+
+    const SCENE_STORAGE_KEY = 'fsf2_architect_scenes_v5';
+    function getScenes() {
+      return JSON.parse(localStorage.getItem(SCENE_STORAGE_KEY) || '{}');
+    }
+    function refreshSceneSelect() {
+      const sel = document.getElementById('sceneSelect');
+      const scenes = getScenes();
+      sel.innerHTML = '<option value="">장면 선택</option>';
+      Object.keys(scenes).forEach((name) => {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        sel.appendChild(opt);
+      });
+    }
+    refreshSceneSelect();
+
+    function buildPayload() {
+      return {
+        courtMode,
+        markerMode,
+        currentFormation,
+        mode1Markers,
+        mode2Markers,
+        mode1Drawings,
+        mode2Drawings,
+        customLabels
+      };
+    }
+
+    function applyPayload(data) {
+      if (!data) return;
+      courtMode = data.courtMode || 'full';
+      markerMode = data.markerMode || 1;
+      currentFormation = data.currentFormation || '2-2-1';
+      mode1Markers = Array.isArray(data.mode1Markers) ? data.mode1Markers : createInitialMode1Markers();
+      mode2Markers = Array.isArray(data.mode2Markers) ? data.mode2Markers : createBaseFixedMarkers();
+      mode1Drawings = Array.isArray(data.mode1Drawings) ? data.mode1Drawings : [];
+      mode2Drawings = Array.isArray(data.mode2Drawings) ? data.mode2Drawings : [];
+      customLabels = data.customLabels || {};
+      updateMarkerModeUI();
+    }
+
+    document.getElementById('btnSaveScene').addEventListener('click', () => {
+      const name = document.getElementById('sceneNameInput').value.trim() || `작전 ${new Date().toLocaleTimeString('ko-KR')}`;
+      const scenes = getScenes();
+      scenes[name] = buildPayload();
+      localStorage.setItem(SCENE_STORAGE_KEY, JSON.stringify(scenes));
+      refreshSceneSelect();
+      document.getElementById('sceneSelect').value = name;
+    });
+
+    document.getElementById('btnLoadScene').addEventListener('click', () => {
+      const name = document.getElementById('sceneSelect').value;
+      if (!name) return;
+      const scenes = getScenes();
+      if (scenes[name]) applyPayload(scenes[name]);
+    });
+
+    document.getElementById('btnDeleteScene').addEventListener('click', () => {
+      const name = document.getElementById('sceneSelect').value;
+      if (!name) return;
+      const scenes = getScenes();
+      delete scenes[name];
+      localStorage.setItem(SCENE_STORAGE_KEY, JSON.stringify(scenes));
+      refreshSceneSelect();
+    });
+
+    document.getElementById('btnExportJson').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(buildPayload(), null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'fsf2-architect-tactics.json';
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById('btnImportJson').addEventListener('click', () => {
+      document.getElementById('jsonFileInput').click();
+    });
+
+    document.getElementById('jsonFileInput').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          applyPayload(JSON.parse(reader.result));
+        } catch (_) {}
+      };
+      reader.readAsText(file);
+    });
+
+    render();
+  </script>
+</body>
+</html>
