@@ -159,7 +159,7 @@
         <div id="clubEmblemHeader" class="w-8 h-8 rounded-full flex items-center justify-center shrink-0"></div>
         <div>
           <h1 class="text-sm sm:text-base font-bold tracking-tight text-white leading-tight">FSF2 클럽 아키텍트 작전판</h1>
-          <p class="text-[11px] text-slate-400 hidden sm:block">5v5 전술 · 드래그 이동 · 시야/방어각 · 패스/드리블/침투/수비/크로스선 · 메모지 · 장면 저장</p>
+          <p class="text-[11px] text-slate-400 hidden sm:block">5v5 전술 · 코너킥 세트피스 · 마커1/2 독립 유지 · IndexedDB/JSON 영구 저장</p>
         </div>
       </div>
 
@@ -228,12 +228,19 @@
       </div>
     </div>
 
-    <!-- 3단: 코트/팀/포메이션/장면 저장 -->
+    <!-- 3단: 코트/세트피스(코너킥)/팀/포메이션/장면 저장 -->
     <div class="bg-[#111827] border-b border-slate-800 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
       <div class="flex flex-wrap items-center gap-2">
         <div class="flex items-center gap-1">
           <button class="toolbar-btn active" id="btnFullCourt">풀코트</button>
           <button class="toolbar-btn" id="btnHalfCourt">하프코트</button>
+          <button class="toolbar-btn" id="btnCornerCourt">코너킥</button>
+        </div>
+
+        <div id="cornerSideControls" class="hidden items-center gap-1 bg-amber-950/50 border border-amber-500/40 rounded px-1.5 py-0.5">
+          <span class="text-amber-300 font-semibold text-[11px]">코너 위치</span>
+          <button class="toolbar-btn active !py-0.5 !px-2 text-[11px]" id="btnCornerTop">상단(좌측) 코너</button>
+          <button class="toolbar-btn !py-0.5 !px-2 text-[11px]" id="btnCornerBottom">하단(우측) 코너</button>
         </div>
 
         <div class="flex items-center gap-1">
@@ -273,7 +280,7 @@
 
         <!-- 메모지 입력 팝업 -->
         <div id="memoInputPopup" class="hidden absolute z-30 bg-slate-900/95 border border-amber-400 rounded-lg p-2 shadow-2xl flex items-center gap-1.5">
-          <input id="memoTextInput" type="text" maxlength="24" placeholder="메모 입력 (예: 원투패스)" class="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs text-white w-40 outline-none focus:border-amber-400" />
+          <input id="memoTextInput" type="text" maxlength="24" placeholder="메모 입력 (예: 니어포스트)" class="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs text-white w-40 outline-none focus:border-amber-400" />
           <button type="button" id="btnConfirmMemo" class="toolbar-btn active !py-1 !px-2 text-[11px]">등록</button>
           <button type="button" id="btnCancelMemo" class="toolbar-btn !py-1 !px-2 text-[11px]">취소</button>
         </div>
@@ -289,7 +296,7 @@
             <span class="text-blue-400 font-semibold">● 수비수</span>
             <span id="liveFormationBadge" class="px-2 py-0.5 rounded bg-blue-900/70 border border-blue-500 text-blue-200 font-bold">우리팀: 0/5명 (0-0-0)</span>
           </div>
-          <span class="text-[11px] text-amber-300">팀당 필드 최대 5명 · 포지션별 빈자리 우선 배치 · 이동 모드로 선/메모지 드래그 가능</span>
+          <span class="text-[11px] text-amber-300">코트/코너/마커1·2 전환 시 기존 그림과 배치 유지 · 팀당 필드 최대 5명</span>
         </div>
         <div id="charDock" class="flex items-center justify-between gap-1 overflow-x-auto pb-1"></div>
       </div>
@@ -304,7 +311,10 @@
   <div id="charModal" class="fixed inset-0 bg-black/75 hidden items-center justify-center z-50 p-4">
     <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-3xl w-full p-4 space-y-3 max-h-[88vh] overflow-y-auto">
       <div class="flex items-center justify-between border-b border-slate-800 pb-2">
-        <h2 class="text-sm font-bold text-white">FSF2 캐릭터 12종 이미지 등록</h2>
+        <div>
+          <h2 class="text-sm font-bold text-white">FSF2 캐릭터 12종 이미지 등록</h2>
+          <p class="text-[11px] text-slate-400">자동 압축 후 IndexedDB + 로컬 저장소에 보관되며 JSON 내보내기에도 함께 저장됩니다.</p>
+        </div>
         <button id="btnCloseCharModal" class="text-slate-400 hover:text-white text-sm px-2">✕</button>
       </div>
       <div id="charGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
@@ -343,12 +353,15 @@
 
   <script>
     const MAX_FIELD_PLAYERS_PER_TEAM = 5;
+    const CHAR_STORAGE_KEY = 'fsf2_architect_chars_v5';
+    const SCENE_STORAGE_KEY = 'fsf2_architect_scenes_v6';
+    const BOARD_STATE_STORAGE_KEY = 'fsf2_architect_board_state_v1';
 
     const POS_COLORS = {
-      FW: '#ef4444', // 공격: 빨강
-      MF: '#22c55e', // 미드: 초록
-      DF: '#3b82f6', // 수비: 파랑
-      GK: '#eab308'  // 키퍼: 노랑
+      FW: '#ef4444',
+      MF: '#22c55e',
+      DF: '#3b82f6',
+      GK: '#eab308'
     };
     const POS_LABELS = {
       FW: '공격',
@@ -357,13 +370,12 @@
       GK: 'GK'
     };
 
-    // 선 종류별 기본 포지션/역할 컬러
     const LINE_TYPE_DEFAULT_COLORS = {
-      pass: POS_COLORS.MF,    // 패스: 미드 색상(초록)
-      cross: POS_COLORS.MF,   // 크로스: 미드 색상(초록)
-      run: POS_COLORS.FW,     // 침투: 공격 색상(빨강)
-      tackle: POS_COLORS.DF,  // 수비: 수비 색상(파랑)
-      dribble: '#facc15',     // 드리블: 노랑
+      pass: POS_COLORS.MF,
+      cross: POS_COLORS.MF,
+      run: POS_COLORS.FW,
+      tackle: POS_COLORS.DF,
+      dribble: '#facc15',
       arrow: '#ffffff'
     };
 
@@ -382,11 +394,15 @@
       { id: 12, name: '토르',       pos: 'DF', hair: '#eab308', skin: '#f1c29b', imgData: null }
     ];
 
-    let characters = JSON.parse(localStorage.getItem('fsf2_architect_chars_v4') || 'null') || DEFAULT_CHARACTERS;
-    characters = characters.map((c) => (c.id === 10 && c.name === '타란튤라' ? { ...c, name: '타란툴라' } : c));
+    function cloneDefaultCharacters() {
+      return DEFAULT_CHARACTERS.map((c) => ({ ...c }));
+    }
+
+    let characters = cloneDefaultCharacters();
     const loadedCharImages = {};
 
     function syncCharImages() {
+      Object.keys(loadedCharImages).forEach((k) => delete loadedCharImages[k]);
       characters.forEach((c) => {
         if (c.imgData) {
           const img = new Image();
@@ -396,12 +412,112 @@
             renderCharDock();
           };
           img.src = c.imgData;
-        } else {
-          delete loadedCharImages[c.id];
         }
       });
     }
-    syncCharImages();
+
+    // IndexedDB + localStorage 이중 저장으로 캐릭터 이미지 보존 강화
+    function openCharDB() {
+      return new Promise((resolve) => {
+        if (!('indexedDB' in window)) return resolve(null);
+        try {
+          const req = indexedDB.open('fsf2_architect_db', 1);
+          req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains('characters')) {
+              db.createObjectStore('characters', { keyPath: 'id' });
+            }
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(null);
+        } catch (_) {
+          resolve(null);
+        }
+      });
+    }
+
+    async function saveCharactersPersistent() {
+      try {
+        localStorage.setItem(CHAR_STORAGE_KEY, JSON.stringify(characters));
+      } catch (_) {}
+
+      const db = await openCharDB();
+      if (db) {
+        try {
+          const tx = db.transaction('characters', 'readwrite');
+          const store = tx.objectStore('characters');
+          characters.forEach((c) => store.put(c));
+        } catch (_) {}
+      }
+    }
+
+    async function loadCharactersPersistent() {
+      let merged = cloneDefaultCharacters();
+
+      try {
+        const rawLocal = localStorage.getItem(CHAR_STORAGE_KEY) || localStorage.getItem('fsf2_architect_chars_v4');
+        if (rawLocal) {
+          const parsed = JSON.parse(rawLocal);
+          if (Array.isArray(parsed)) {
+            merged = merged.map((base) => {
+              const found = parsed.find((p) => p.id === base.id);
+              return found && found.imgData ? { ...base, imgData: found.imgData } : base;
+            });
+          }
+        }
+      } catch (_) {}
+
+      const db = await openCharDB();
+      if (db) {
+        try {
+          const dbItems = await new Promise((resolve) => {
+            const tx = db.transaction('characters', 'readonly');
+            const store = tx.objectStore('characters');
+            const req = store.getAll();
+            req.onsuccess = () => resolve(req.result || []);
+            req.onerror = () => resolve([]);
+          });
+          if (Array.isArray(dbItems) && dbItems.length > 0) {
+            merged = merged.map((base) => {
+              const found = dbItems.find((d) => d.id === base.id);
+              return found && found.imgData ? { ...base, imgData: found.imgData } : base;
+            });
+          }
+        } catch (_) {}
+      }
+
+      characters = merged;
+      syncCharImages();
+      renderCharDock();
+      render();
+    }
+
+    function compressImageDataUrl(file, maxSize = 140, quality = 0.78) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = reject;
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = reject;
+          img.onload = () => {
+            const iw = img.naturalWidth || img.width;
+            const ih = img.naturalHeight || img.height;
+            if (!iw || !ih) return resolve(reader.result);
+            const scale = Math.min(1, maxSize / Math.max(iw, ih));
+            const tw = Math.max(1, Math.round(iw * scale));
+            const th = Math.max(1, Math.round(ih * scale));
+            const off = document.createElement('canvas');
+            off.width = tw;
+            off.height = th;
+            const octx = off.getContext('2d');
+            octx.drawImage(img, 0, 0, tw, th);
+            resolve(off.toDataURL('image/jpeg', quality));
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
 
     function getArchitectEmblemSVG() {
       return `
@@ -441,7 +557,8 @@
     let lineStyle = 'solid';
     let coneAngleDeg = 35;
     let markerMode = 1;
-    let courtMode = 'full';
+    let courtMode = 'full'; // 'full' | 'half' | 'corner'
+    let cornerSide = 'top'; // 'top' | 'bottom'
     let activeTeam = 'A';
     let currentFormation = '2-2-1';
     let selectedMarkerId = null;
@@ -471,6 +588,7 @@
     let vacantDeletedSlots = createEmptyVacantSlots();
     let lastMarkerPositions = {};
     let manualMovedTeams = { A: false, B: false };
+    let customLabels = {};
 
     function createBaseFixedMarkers() {
       return [
@@ -500,29 +618,132 @@
       ];
     }
 
-    let mode1Markers = createInitialMode1Markers();
-    let mode2Markers = createBaseFixedMarkers();
+    function createCornerMarkers(side = 'top', isCharMode = false) {
+      const isTop = side === 'top';
+      const cornerX = 0.945;
+      const cornerY = isTop ? 0.085 : 0.915;
+      const nearY = isTop ? 0.34 : 0.66;
+      const farY = isTop ? 0.68 : 0.32;
+      const midY = isTop ? 0.52 : 0.48;
 
-    let mode1Drawings = [];
-    let mode2Drawings = [];
+      const base = [
+        { id: 'b-gk', team: 'B', pos: 'GK', fixed: true,  charId: 10, x: 0.94, y: 0.50 },
+        { id: 'a-1',  team: 'A', pos: 'MF', fixed: false, charId: 5,  x: cornerX - 0.015, y: cornerY + (isTop ? 0.02 : -0.02) },
+        { id: 'a-2',  team: 'A', pos: 'FW', fixed: false, charId: 4,  x: 0.84, y: nearY },
+        { id: 'a-3',  team: 'A', pos: 'FW', fixed: false, charId: 1,  x: 0.81, y: farY },
+        { id: 'a-4',  team: 'A', pos: 'MF', fixed: false, charId: 6,  x: 0.74, y: midY },
+        { id: 'a-5',  team: 'A', pos: 'DF', fixed: false, charId: 9,  x: 0.62, y: 0.50 },
+
+        { id: 'b-1',  team: 'B', pos: 'DF', fixed: false, charId: 11, x: 0.88, y: nearY },
+        { id: 'b-2',  team: 'B', pos: 'DF', fixed: false, charId: 12, x: 0.86, y: farY },
+        { id: 'b-3',  team: 'B', pos: 'MF', fixed: false, charId: 7,  x: 0.78, y: midY },
+        { id: 'b-4',  team: 'B', pos: 'FW', fixed: false, charId: 2,  x: 0.68, y: isTop ? 0.30 : 0.70 },
+        { id: 'b-5',  team: 'B', pos: 'MF', fixed: false, charId: 8,  x: 0.66, y: isTop ? 0.70 : 0.30 },
+
+        { id: 'ball', team: 'BALL', pos: 'BALL', fixed: false, x: cornerX, y: cornerY }
+      ];
+
+      if (!isCharMode) {
+        return base.map(({ charId, ...rest }) => rest);
+      }
+      return base;
+    }
+
+    // [뷰모드(full/half/corner_top/corner_bottom) : { m1: [], m2: [], d1: [], d2: [] }]
+    function getBoardSlotKey(cMode = courtMode, cSide = cornerSide) {
+      if (cMode === 'corner') return `corner_${cSide}`;
+      return cMode;
+    }
+
+    function createInitialSlotData(slotKey) {
+      const isCorner = slotKey.startsWith('corner_');
+      const side = slotKey === 'corner_bottom' ? 'bottom' : 'top';
+      return {
+        m1: isCorner ? createCornerMarkers(side, false) : createInitialMode1Markers(),
+        m2: isCorner ? createCornerMarkers(side, true) : createBaseFixedMarkers(),
+        d1: [],
+        d2: []
+      };
+    }
+
+    let boardSlots = {
+      full: createInitialSlotData('full'),
+      half: createInitialSlotData('half'),
+      corner_top: createInitialSlotData('corner_top'),
+      corner_bottom: createInitialSlotData('corner_bottom')
+    };
+
+    function getCurrentSlot() {
+      const key = getBoardSlotKey();
+      if (!boardSlots[key]) boardSlots[key] = createInitialSlotData(key);
+      return boardSlots[key];
+    }
 
     function getActiveMarkers() {
-      return markerMode === 2 ? mode2Markers : mode1Markers;
+      const slot = getCurrentSlot();
+      return markerMode === 2 ? slot.m2 : slot.m1;
     }
 
     function setActiveMarkers(nextList) {
-      if (markerMode === 2) mode2Markers = nextList;
-      else mode1Markers = nextList;
+      const slot = getCurrentSlot();
+      if (markerMode === 2) slot.m2 = nextList;
+      else slot.m1 = nextList;
     }
 
     function getActiveDrawings() {
-      return markerMode === 2 ? mode2Drawings : mode1Drawings;
+      const slot = getCurrentSlot();
+      return markerMode === 2 ? slot.d2 : slot.d1;
     }
 
     function setActiveDrawings(nextDrawings) {
-      if (markerMode === 2) mode2Drawings = nextDrawings;
-      else mode1Drawings = nextDrawings;
+      const slot = getCurrentSlot();
+      if (markerMode === 2) slot.d2 = nextDrawings;
+      else slot.d1 = nextDrawings;
     }
+
+    function persistBoardState() {
+      try {
+        localStorage.setItem(BOARD_STATE_STORAGE_KEY, JSON.stringify({
+          courtMode,
+          cornerSide,
+          markerMode,
+          activeTeam,
+          currentFormation,
+          boardSlots,
+          vacantDeletedSlots,
+          lastMarkerPositions,
+          manualMovedTeams,
+          customLabels
+        }));
+      } catch (_) {}
+    }
+
+    function restoreBoardState() {
+      try {
+        const raw = localStorage.getItem(BOARD_STATE_STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed.boardSlots && typeof parsed.boardSlots === 'object') {
+          boardSlots = {
+            full: { ...createInitialSlotData('full'), ...parsed.boardSlots.full },
+            half: { ...createInitialSlotData('half'), ...parsed.boardSlots.half },
+            corner_top: { ...createInitialSlotData('corner_top'), ...parsed.boardSlots.corner_top },
+            corner_bottom: { ...createInitialSlotData('corner_bottom'), ...parsed.boardSlots.corner_bottom }
+          };
+        }
+        if (parsed.courtMode) courtMode = parsed.courtMode;
+        if (parsed.cornerSide) cornerSide = parsed.cornerSide;
+        if (parsed.markerMode) markerMode = parsed.markerMode;
+        if (parsed.activeTeam) activeTeam = parsed.activeTeam;
+        if (parsed.currentFormation) currentFormation = parsed.currentFormation;
+        if (parsed.vacantDeletedSlots) vacantDeletedSlots = parsed.vacantDeletedSlots;
+        if (parsed.lastMarkerPositions) lastMarkerPositions = parsed.lastMarkerPositions;
+        if (parsed.manualMovedTeams) manualMovedTeams = parsed.manualMovedTeams;
+        if (parsed.customLabels) customLabels = parsed.customLabels;
+      } catch (_) {}
+    }
+
+    restoreBoardState();
 
     function bringMarkerToFront(markerId) {
       const list = getActiveMarkers();
@@ -604,6 +825,33 @@
       });
     }
 
+    const FORMATIONS_A = {
+      '3-1-1': [
+        { pos: 'DF', x: 0.20, y: 0.24 }, { pos: 'DF', x: 0.20, y: 0.50 }, { pos: 'DF', x: 0.20, y: 0.76 },
+        { pos: 'MF', x: 0.34, y: 0.50 }, { pos: 'FW', x: 0.46, y: 0.50 }
+      ],
+      '2-2-1': [
+        { pos: 'DF', x: 0.22, y: 0.32 }, { pos: 'DF', x: 0.22, y: 0.68 },
+        { pos: 'MF', x: 0.36, y: 0.36 }, { pos: 'MF', x: 0.36, y: 0.64 }, { pos: 'FW', x: 0.47, y: 0.50 }
+      ],
+      '2-1-2': [
+        { pos: 'DF', x: 0.22, y: 0.32 }, { pos: 'DF', x: 0.22, y: 0.68 },
+        { pos: 'MF', x: 0.34, y: 0.50 }, { pos: 'FW', x: 0.46, y: 0.35 }, { pos: 'FW', x: 0.46, y: 0.65 }
+      ],
+      '1-3-1': [
+        { pos: 'DF', x: 0.21, y: 0.50 }, { pos: 'MF', x: 0.35, y: 0.25 },
+        { pos: 'MF', x: 0.35, y: 0.50 }, { pos: 'MF', x: 0.35, y: 0.75 }, { pos: 'FW', x: 0.47, y: 0.50 }
+      ],
+      '1-2-2': [
+        { pos: 'DF', x: 0.21, y: 0.50 }, { pos: 'MF', x: 0.34, y: 0.34 },
+        { pos: 'MF', x: 0.34, y: 0.66 }, { pos: 'FW', x: 0.46, y: 0.35 }, { pos: 'FW', x: 0.46, y: 0.65 }
+      ],
+      '1-1-3': [
+        { pos: 'DF', x: 0.20, y: 0.50 }, { pos: 'MF', x: 0.32, y: 0.50 },
+        { pos: 'FW', x: 0.46, y: 0.25 }, { pos: 'FW', x: 0.47, y: 0.50 }, { pos: 'FW', x: 0.46, y: 0.75 }
+      ]
+    };
+
     function trySnapFormationPreset(team, list) {
       const dfList = list.filter((m) => m.team === team && !m.fixed && m.pos === 'DF');
       const mfList = list.filter((m) => m.team === team && !m.fixed && m.pos === 'MF');
@@ -636,36 +884,8 @@
       updateLiveFormationBadge();
       renderCharDock();
       render();
+      persistBoardState();
     }
-
-    let customLabels = {};
-
-    const FORMATIONS_A = {
-      '3-1-1': [
-        { pos: 'DF', x: 0.20, y: 0.24 }, { pos: 'DF', x: 0.20, y: 0.50 }, { pos: 'DF', x: 0.20, y: 0.76 },
-        { pos: 'MF', x: 0.34, y: 0.50 }, { pos: 'FW', x: 0.46, y: 0.50 }
-      ],
-      '2-2-1': [
-        { pos: 'DF', x: 0.22, y: 0.32 }, { pos: 'DF', x: 0.22, y: 0.68 },
-        { pos: 'MF', x: 0.36, y: 0.36 }, { pos: 'MF', x: 0.36, y: 0.64 }, { pos: 'FW', x: 0.47, y: 0.50 }
-      ],
-      '2-1-2': [
-        { pos: 'DF', x: 0.22, y: 0.32 }, { pos: 'DF', x: 0.22, y: 0.68 },
-        { pos: 'MF', x: 0.34, y: 0.50 }, { pos: 'FW', x: 0.46, y: 0.35 }, { pos: 'FW', x: 0.46, y: 0.65 }
-      ],
-      '1-3-1': [
-        { pos: 'DF', x: 0.21, y: 0.50 }, { pos: 'MF', x: 0.35, y: 0.25 },
-        { pos: 'MF', x: 0.35, y: 0.50 }, { pos: 'MF', x: 0.35, y: 0.75 }, { pos: 'FW', x: 0.47, y: 0.50 }
-      ],
-      '1-2-2': [
-        { pos: 'DF', x: 0.21, y: 0.50 }, { pos: 'MF', x: 0.34, y: 0.34 },
-        { pos: 'MF', x: 0.34, y: 0.66 }, { pos: 'FW', x: 0.46, y: 0.35 }, { pos: 'FW', x: 0.46, y: 0.65 }
-      ],
-      '1-1-3': [
-        { pos: 'DF', x: 0.20, y: 0.50 }, { pos: 'MF', x: 0.32, y: 0.50 },
-        { pos: 'FW', x: 0.46, y: 0.25 }, { pos: 'FW', x: 0.47, y: 0.50 }, { pos: 'FW', x: 0.46, y: 0.75 }
-      ]
-    };
 
     function updateLiveFormationBadge() {
       const badge = document.getElementById('liveFormationBadge');
@@ -727,6 +947,7 @@
       updateLiveFormationBadge();
       renderCharDock();
       render();
+      persistBoardState();
     }
 
     function syncFixedGKPositions() {
@@ -756,6 +977,10 @@
       if (selectedZoneIndex !== null && curDrawings[selectedZoneIndex]) {
         statusEl.textContent = `영역 #${selectedZoneIndex + 1} 선택됨 · 경기장 선수 또는 하단 캐릭터를 누르면 영역에 크게 희미하게 표시됩니다`;
         statusEl.className = 'text-[11px] text-amber-300 font-semibold text-center';
+      } else if (courtMode === 'corner') {
+        const sideLabel = cornerSide === 'top' ? '상단(좌측) 코너' : '하단(우측) 코너';
+        statusEl.textContent = `코너킥 세트피스(${sideLabel}) · 마커1/2 및 코트 전환 시 기존 그림과 배치 유지`;
+        statusEl.className = 'text-[11px] text-emerald-300 text-center';
       } else {
         statusEl.textContent = '시야·방어각은 선수 마커를 눌러 시작 · 영역은 자유롭게 그린 뒤 선수를 선택하면 영역에 크게 희미하게 표시됩니다';
         statusEl.className = 'text-[11px] text-slate-400 text-center';
@@ -782,6 +1007,7 @@
       noticeMessage = '';
       updateZoneStatusText();
       render();
+      persistBoardState();
       return true;
     }
 
@@ -824,7 +1050,7 @@
 
         const nameEl = document.createElement('span');
         nameEl.className = 'text-[11px] font-bold whitespace-nowrap';
-        nameEl.style.color = activeTeam === 'B' ? '#64748b' : '#ffffff';
+        nameEl.style.color = activeTeam === 'B' ? '#94a3b8' : '#ffffff';
         nameEl.textContent = c.name;
 
         const badge = document.createElement('span');
@@ -848,9 +1074,7 @@
         item.appendChild(badge);
 
         item.addEventListener('click', () => {
-          if (applyPlayerToSelectedZone(null, c)) {
-            return;
-          }
+          if (applyPlayerToSelectedZone(null, c)) return;
 
           const curList = getActiveMarkers();
           const existing = curList.find((m) => m.team === activeTeam && !m.fixed && m.charId === c.id);
@@ -883,7 +1107,7 @@
           curList.push(newMarker);
           selectedMarkerId = newMarker.id;
 
-          if (!deletedSlot && !fallbackSaved) {
+          if (!deletedSlot && !fallbackSaved && courtMode !== 'corner') {
             const hasDrawings = getActiveDrawings().length > 0;
             if (!hasDrawings && !manualMovedTeams[activeTeam]) {
               if (!trySnapFormationPreset(activeTeam, curList)) {
@@ -896,6 +1120,7 @@
           updateLiveFormationBadge();
           renderCharDock();
           render();
+          persistBoardState();
         });
 
         dock.appendChild(item);
@@ -903,7 +1128,6 @@
 
       updateLiveFormationBadge();
     }
-    renderCharDock();
 
     const canvas = document.getElementById('tacticsCanvas');
     const ctx = canvas.getContext('2d');
@@ -942,6 +1166,7 @@
         y: posToUse.y
       });
       render();
+      persistBoardState();
     }
 
     document.getElementById('btnConfirmMemo').addEventListener('click', submitMemoPopup);
@@ -991,14 +1216,7 @@
       ctx.restore();
       const boxW = Math.max(54, tw + 20);
       const boxH = 26;
-      return {
-        left: cx - boxW / 2,
-        top: cy - boxH / 2,
-        width: boxW,
-        height: boxH,
-        cx,
-        cy
-      };
+      return { left: cx - boxW / 2, top: cy - boxH / 2, width: boxW, height: boxH, cx, cy };
     }
 
     function hitTestMemoAt(d, px, py) {
@@ -1044,7 +1262,6 @@
       return diff;
     }
 
-    // 크로스선(2D 윗방향 아치 곡선): 시작점/끝점 거리와 위치(상/하단)에 따라 더 깊고 뚜렷하게 꺾이는 아치 곡선
     function getCrossCurveGeometry(d) {
       const w = canvas.width;
       const h = canvas.height;
@@ -1057,16 +1274,13 @@
       const midX = (x1 + x2) / 2;
       const midY = (y1 + y2) / 2;
 
-      // 꺾이는 각도·높이를 이전보다 훨씬 극적으로 키움
       const lengthFactor = Math.min(0.72, Math.max(0.24, dist / (w * 0.92)));
       const verticalPositionFactor = 0.85 + Math.max(0, Math.min(1, midY / h)) * 0.95;
       const archLift = Math.max(42, dist * lengthFactor * verticalPositionFactor);
 
-      // 양끝 쪽으로 살짝 당기고 위쪽으로 깊이 꺾어 날카로운 아치 곡선 형성
       const ctrlX = midX + (x2 - x1) * 0.08;
       const ctrlY = midY - archLift;
 
-      // t=0.5 곡선 정점
       const peakX = 0.25 * x1 + 0.5 * ctrlX + 0.25 * x2;
       const peakY = 0.25 * y1 + 0.5 * ctrlY + 0.25 * y2;
 
@@ -1098,13 +1312,8 @@
       const w = canvas.width;
       const h = canvas.height;
 
-      if (d.type === 'memo') {
-        return hitTestMemoAt(d, px, py);
-      }
-
-      if (d.type === 'cross') {
-        return ptToCrossCurveDist(px, py, d) <= 15;
-      }
+      if (d.type === 'memo') return hitTestMemoAt(d, px, py);
+      if (d.type === 'cross') return ptToCrossCurveDist(px, py, d) <= 15;
 
       if (d.type === 'zone') {
         const rawPts = (d.points && d.points.length > 0) ? d.points : [{ x: d.x1, y: d.y1 }];
@@ -1159,9 +1368,7 @@
         if (d.lineStyle === 'free' && d.points && d.points.length > 1) {
           const pts = d.points.map((p) => ({ x: p.x * w, y: p.y * h }));
           for (let i = 0; i < pts.length - 1; i++) {
-            if (ptToSegmentDist(px, py, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y) <= 15) {
-              return true;
-            }
+            if (ptToSegmentDist(px, py, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y) <= 15) return true;
           }
           return false;
         }
@@ -1177,12 +1384,8 @@
       const py = ny * canvas.height;
       for (let i = curDrawings.length - 1; i >= 0; i--) {
         const d = curDrawings[i];
-        if (d.type === 'memo' && hitTestMemoAt(d, px, py)) {
-          return { index: i, item: d };
-        }
-        if (LINE_DRAW_TYPES.includes(d.type) && hitTestDrawingForEraser(d, px, py)) {
-          return { index: i, item: d };
-        }
+        if (d.type === 'memo' && hitTestMemoAt(d, px, py)) return { index: i, item: d };
+        if (LINE_DRAW_TYPES.includes(d.type) && hitTestDrawingForEraser(d, px, py)) return { index: i, item: d };
       }
       return null;
     }
@@ -1215,9 +1418,7 @@
         if (d.points && d.points.length >= 3) {
           const pts = d.points.map((p) => ({ x: p.x * w, y: p.y * h }));
           traceClosedZonePath(pts);
-          if (ctx.isPointInPath(px, py) || ctx.isPointInStroke(px, py)) {
-            return i;
-          }
+          if (ctx.isPointInPath(px, py) || ctx.isPointInStroke(px, py)) return i;
         }
       }
       return -1;
@@ -1233,9 +1434,7 @@
       if (markerMode !== 2) return;
       const pt = getNormPos(e);
       const hit = findMarkerAt(pt.x, pt.y);
-      if (hit && !hit.fixed && hit.team !== 'BALL') {
-        removeMarkerById(hit.id);
-      }
+      if (hit && !hit.fixed && hit.team !== 'BALL') removeMarkerById(hit.id);
     });
 
     window.addEventListener('keydown', (e) => {
@@ -1243,9 +1442,7 @@
         if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
         const list = getActiveMarkers();
         const target = list.find((m) => m.id === selectedMarkerId);
-        if (target && !target.fixed && target.team !== 'BALL') {
-          removeMarkerById(target.id);
-        }
+        if (target && !target.fixed && target.team !== 'BALL') removeMarkerById(target.id);
       }
     });
 
@@ -1305,6 +1502,7 @@
             selectedZoneIndex = null;
             updateZoneStatusText();
             render();
+            persistBoardState();
             break;
           }
         }
@@ -1391,6 +1589,7 @@
     });
 
     canvas.addEventListener('pointerup', () => {
+      let changed = false;
       if (draggingMarker) {
         if (draggingMarker.team === 'A' || draggingMarker.team === 'B') {
           manualMovedTeams[draggingMarker.team] = true;
@@ -1398,13 +1597,13 @@
         rememberMarkerPos(draggingMarker);
         draggingMarker = null;
         canvas.classList.remove('dragging');
-        render();
+        changed = true;
       }
       if (draggingDrawing) {
         draggingDrawing = null;
         lastMoveNormPt = null;
         canvas.classList.remove('dragging');
-        render();
+        changed = true;
       }
       if (activeDrawing) {
         const moved = Math.hypot(activeDrawing.x2 - activeDrawing.x1, activeDrawing.y2 - activeDrawing.y1) > 0.01 ||
@@ -1419,9 +1618,13 @@
             selectedZoneIndex = curDrawings.length - 1;
             updateZoneStatusText();
           }
+          changed = true;
         }
         activeDrawing = null;
+      }
+      if (changed) {
         render();
+        persistBoardState();
       }
     });
 
@@ -1485,7 +1688,7 @@
         const gBoxH = ph * 0.28;
         ctx.strokeRect(pad, h / 2 - gBoxH / 2, gBoxW, gBoxH);
         ctx.strokeRect(pad + pw - gBoxW, h / 2 - gBoxH / 2, gBoxW, gBoxH);
-      } else {
+      } else if (courtMode === 'half') {
         ctx.beginPath();
         ctx.arc(pad, h / 2, ph * 0.18, -Math.PI / 2, Math.PI / 2);
         ctx.stroke();
@@ -1497,6 +1700,44 @@
         const gBoxW = pw * 0.09;
         const gBoxH = ph * 0.30;
         ctx.strokeRect(pad + pw - gBoxW, h / 2 - gBoxH / 2, gBoxW, gBoxH);
+      } else if (courtMode === 'corner') {
+        // 코너킥 전용 세트피스 코트 라인: 우측 골대 + 페널티박스 + 강조 코너 아크
+        const boxW = pw * 0.28;
+        const boxH = ph * 0.64;
+        ctx.strokeRect(pad + pw - boxW, h / 2 - boxH / 2, boxW, boxH);
+
+        const gBoxW = pw * 0.11;
+        const gBoxH = ph * 0.34;
+        ctx.strokeRect(pad + pw - gBoxW, h / 2 - gBoxH / 2, gBoxW, gBoxH);
+
+        // 골라인 바깥 골대 프레임 표시
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#fef08a';
+        ctx.strokeRect(pad + pw, h / 2 - gBoxH * 0.45, pad * 0.45, gBoxH * 0.9);
+
+        // 코너 아크 강조 (상단/하단 코너)
+        const arcR = Math.min(pw, ph) * 0.09;
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = cornerSide === 'top' ? '#38bdf8' : 'rgba(255,255,255,0.85)';
+        ctx.beginPath();
+        ctx.arc(pad + pw, pad, arcR, Math.PI * 0.5, Math.PI);
+        ctx.stroke();
+
+        ctx.strokeStyle = cornerSide === 'bottom' ? '#38bdf8' : 'rgba(255,255,255,0.85)';
+        ctx.beginPath();
+        ctx.arc(pad + pw, pad + ph, arcR, Math.PI, Math.PI * 1.5);
+        ctx.stroke();
+
+        // 코너 플래그 마크
+        const flagY = cornerSide === 'top' ? pad : pad + ph;
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.moveTo(pad + pw, flagY);
+        ctx.lineTo(pad + pw, flagY + (cornerSide === 'top' ? -24 : 24));
+        ctx.lineTo(pad + pw - 16, flagY + (cornerSide === 'top' ? -18 : 18));
+        ctx.lineTo(pad + pw, flagY + (cornerSide === 'top' ? -12 : 12));
+        ctx.closePath();
+        ctx.fill();
       }
       ctx.restore();
     }
@@ -1528,29 +1769,16 @@
         const pts = d.points.map((p) => ({ x: p.x * w, y: p.y * h }));
         return pts[Math.floor(pts.length / 2)];
       }
-      return {
-        x: (d.x1 + d.x2) * 0.5 * w,
-        y: (d.y1 + d.y2) * 0.5 * h
-      };
+      return { x: (d.x1 + d.x2) * 0.5 * w, y: (d.y1 + d.y2) * 0.5 * h };
     }
 
     function getBadgePalette(col) {
       const norm = (col || '#ffffff').toLowerCase();
-      if (norm === '#3b82f6') {
-        return { bg: '#1e3a8a', border: '#93c5fd', text: '#ffffff' }; // 수비 파랑 톤
-      }
-      if (norm === '#22c55e') {
-        return { bg: '#14532d', border: '#86efac', text: '#ffffff' }; // 미드/패스/크로스 초록 톤
-      }
-      if (norm === '#ef4444') {
-        return { bg: '#7f1d1d', border: '#fca5a5', text: '#ffffff' }; // 공격/침투 빨강 톤
-      }
-      if (norm === '#facc15') {
-        return { bg: '#713f12', border: '#fde047', text: '#fef08a' }; // 드리블 노랑 톤
-      }
-      if (norm === '#0f172a') {
-        return { bg: '#f8fafc', border: '#0f172a', text: '#0f172a' };
-      }
+      if (norm === '#3b82f6') return { bg: '#1e3a8a', border: '#93c5fd', text: '#ffffff' };
+      if (norm === '#22c55e') return { bg: '#14532d', border: '#86efac', text: '#ffffff' };
+      if (norm === '#ef4444') return { bg: '#7f1d1d', border: '#fca5a5', text: '#ffffff' };
+      if (norm === '#facc15') return { bg: '#713f12', border: '#fde047', text: '#fef08a' };
+      if (norm === '#0f172a') return { bg: '#f8fafc', border: '#0f172a', text: '#0f172a' };
       return { bg: '#0f172a', border: col || '#ffffff', text: col || '#ffffff' };
     }
 
@@ -1828,7 +2056,6 @@
       const r = Math.min(w, h) * 0.024;
 
       ctx.save();
-
       ctx.beginPath();
       ctx.ellipse(cx + r * 0.14, cy + r * 0.22, r * 0.96, r * 0.86, 0, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
@@ -1856,10 +2083,7 @@
       const pentPts = [];
       for (let i = 0; i < 5; i++) {
         const ang = -Math.PI / 2 + (i * Math.PI * 2) / 5;
-        pentPts.push({
-          x: cx + Math.cos(ang) * pentR,
-          y: cy + Math.sin(ang) * pentR
-        });
+        pentPts.push({ x: cx + Math.cos(ang) * pentR, y: cy + Math.sin(ang) * pentR });
       }
 
       ctx.strokeStyle = '#1e293b';
@@ -2044,66 +2268,93 @@
       coneVal.textContent = `${coneAngleDeg}°`;
     });
 
-    function updateMarkerModeUI() {
+    // 모드/코트 전환 시 기존 그림과 마커를 보존하고 UI만 동기화
+    function syncAllModeButtonsUI() {
       document.getElementById('btnMarkerMode1').classList.toggle('active', markerMode === 1);
       document.getElementById('btnMarkerMode2').classList.toggle('active', markerMode === 2);
       document.getElementById('charDockWrap').classList.toggle('hidden', markerMode !== 2);
+
+      document.getElementById('btnFullCourt').classList.toggle('active', courtMode === 'full');
+      document.getElementById('btnHalfCourt').classList.toggle('active', courtMode === 'half');
+      document.getElementById('btnCornerCourt').classList.toggle('active', courtMode === 'corner');
+
+      const cornerWrap = document.getElementById('cornerSideControls');
+      cornerWrap.classList.toggle('hidden', courtMode !== 'corner');
+      cornerWrap.classList.toggle('flex', courtMode === 'corner');
+      document.getElementById('btnCornerTop').classList.toggle('active', cornerSide === 'top');
+      document.getElementById('btnCornerBottom').classList.toggle('active', cornerSide === 'bottom');
+
+      document.getElementById('btnTeamA').classList.toggle('active', activeTeam === 'A');
+      document.getElementById('btnTeamB').classList.toggle('active', activeTeam === 'B');
+    }
+
+    function handleModeOrCourtChange() {
       activeDrawing = null;
+      draggingMarker = null;
+      draggingDrawing = null;
       selectedZoneIndex = null;
       noticeMessage = '';
       closeMemoPopup();
+      if (markerMode === 1) selectedMarkerId = null;
+      syncAllModeButtonsUI();
       updateZoneStatusText();
-      if (markerMode === 1) {
-        selectedMarkerId = null;
-      }
-      syncFixedGKPositions();
       updateLiveFormationBadge();
       renderCharDock();
       render();
+      persistBoardState();
     }
 
     document.getElementById('btnMarkerMode1').addEventListener('click', () => {
       markerMode = 1;
-      updateMarkerModeUI();
+      handleModeOrCourtChange();
     });
 
     document.getElementById('btnMarkerMode2').addEventListener('click', () => {
       markerMode = 2;
-      updateMarkerModeUI();
+      handleModeOrCourtChange();
     });
 
     document.getElementById('btnFullCourt').addEventListener('click', () => {
       courtMode = 'full';
-      document.getElementById('btnFullCourt').classList.add('active');
-      document.getElementById('btnHalfCourt').classList.remove('active');
-      syncFixedGKPositions();
-      render();
+      handleModeOrCourtChange();
     });
 
     document.getElementById('btnHalfCourt').addEventListener('click', () => {
       courtMode = 'half';
-      document.getElementById('btnHalfCourt').classList.add('active');
-      document.getElementById('btnFullCourt').classList.remove('active');
-      syncFixedGKPositions();
-      render();
+      handleModeOrCourtChange();
+    });
+
+    document.getElementById('btnCornerCourt').addEventListener('click', () => {
+      courtMode = 'corner';
+      handleModeOrCourtChange();
+    });
+
+    document.getElementById('btnCornerTop').addEventListener('click', () => {
+      cornerSide = 'top';
+      handleModeOrCourtChange();
+    });
+
+    document.getElementById('btnCornerBottom').addEventListener('click', () => {
+      cornerSide = 'bottom';
+      handleModeOrCourtChange();
     });
 
     document.getElementById('btnTeamA').addEventListener('click', () => {
       activeTeam = 'A';
-      document.getElementById('btnTeamA').classList.add('active');
-      document.getElementById('btnTeamB').classList.remove('active');
+      syncAllModeButtonsUI();
       noticeMessage = '';
       updateZoneStatusText();
       renderCharDock();
+      persistBoardState();
     });
 
     document.getElementById('btnTeamB').addEventListener('click', () => {
       activeTeam = 'B';
-      document.getElementById('btnTeamB').classList.add('active');
-      document.getElementById('btnTeamA').classList.remove('active');
+      syncAllModeButtonsUI();
       noticeMessage = '';
       updateZoneStatusText();
       renderCharDock();
+      persistBoardState();
     });
 
     document.querySelectorAll('.formation-btn').forEach((btn) => {
@@ -2116,6 +2367,7 @@
       noticeMessage = '';
       updateZoneStatusText();
       render();
+      persistBoardState();
     });
 
     document.getElementById('btnClearDrawings').addEventListener('click', () => {
@@ -2125,16 +2377,13 @@
       closeMemoPopup();
       updateZoneStatusText();
       render();
+      persistBoardState();
     });
 
+    // 명시적 초기화 버튼 클릭 시에만 현재 슬롯 초기화
     document.getElementById('btnResetAll').addEventListener('click', () => {
-      if (markerMode === 2) {
-        mode2Markers = createBaseFixedMarkers();
-        mode2Drawings = [];
-      } else {
-        mode1Markers = createInitialMode1Markers();
-        mode1Drawings = [];
-      }
+      const slotKey = getBoardSlotKey();
+      boardSlots[slotKey] = createInitialSlotData(slotKey);
       vacantDeletedSlots = createEmptyVacantSlots();
       lastMarkerPositions = {};
       manualMovedTeams = { A: false, B: false };
@@ -2148,13 +2397,14 @@
       updateZoneStatusText();
       renderCharDock();
       render();
+      persistBoardState();
     });
 
     document.getElementById('btnSavePng').addEventListener('click', () => {
       closeMemoPopup();
       render();
       const link = document.createElement('a');
-      link.download = `fsf2-architect-${courtMode}-${currentFormation}.png`;
+      link.download = `fsf2-architect-${getBoardSlotKey()}-${currentFormation}.png`;
       link.href = canvas.toDataURL('image/png');
       link.click();
     });
@@ -2174,10 +2424,19 @@
         const card = document.createElement('div');
         card.className = 'bg-slate-800 rounded-lg p-2.5 flex flex-col gap-2 border-2';
         card.style.borderColor = posColor;
+
+        const thumbHtml = c.imgData
+          ? `<img src="${c.imgData}" alt="${c.name}" class="w-10 h-10 rounded-full object-cover border border-slate-600" />`
+          : `<span class="text-[11px] text-slate-400">미등록</span>`;
+
         card.innerHTML = `
           <div class="flex items-center justify-between">
             <span class="text-xs font-bold text-white">${c.name}</span>
             <span class="text-[10px] font-bold px-1.5 py-0.5 rounded" style="background:${posColor}; color:#fff;">${POS_LABELS[c.pos]}</span>
+          </div>
+          <div class="flex items-center justify-between bg-slate-900/70 rounded p-1.5">
+            ${thumbHtml}
+            <span class="text-[10px] text-emerald-300 font-semibold">${c.imgData ? '저장됨' : '기본'}</span>
           </div>
           <label class="toolbar-btn text-center cursor-pointer">
             이미지 업로드
@@ -2188,26 +2447,19 @@
       });
 
       charGrid.querySelectorAll('.char-img-input').forEach((inp) => {
-        inp.addEventListener('change', (e) => {
+        inp.addEventListener('change', async (e) => {
           const file = e.target.files?.[0];
           if (!file) return;
           const i = Number(e.target.dataset.idx);
-          const reader = new FileReader();
-          reader.onload = () => {
-            const dataUrl = reader.result;
-            characters[i].imgData = dataUrl;
-            try {
-              localStorage.setItem('fsf2_architect_chars_v4', JSON.stringify(characters));
-            } catch (_) {}
-            const img = new Image();
-            img.onload = () => {
-              loadedCharImages[characters[i].id] = img;
-              renderCharDock();
-              render();
-            };
-            img.src = dataUrl;
-          };
-          reader.readAsDataURL(file);
+          try {
+            const compressedDataUrl = await compressImageDataUrl(file, 140, 0.78);
+            characters[i].imgData = compressedDataUrl;
+            await saveCharactersPersistent();
+            syncCharImages();
+            renderCharDock();
+            render();
+            openCharModal();
+          } catch (_) {}
         });
       });
 
@@ -2274,9 +2526,9 @@
       updateLiveFormationBadge();
       renderCharDock();
       render();
+      persistBoardState();
     });
 
-    const SCENE_STORAGE_KEY = 'fsf2_architect_scenes_v5';
     function getScenes() {
       return JSON.parse(localStorage.getItem(SCENE_STORAGE_KEY) || '{}');
     }
@@ -2296,50 +2548,74 @@
     function buildPayload() {
       return {
         courtMode,
+        cornerSide,
         markerMode,
+        activeTeam,
         currentFormation,
-        mode1Markers,
-        mode2Markers,
-        mode1Drawings,
-        mode2Drawings,
+        boardSlots,
         vacantDeletedSlots,
         lastMarkerPositions,
         manualMovedTeams,
-        customLabels
+        customLabels,
+        characters
       };
     }
 
-    function applyPayload(data) {
+    async function applyPayload(data) {
       if (!data) return;
+      if (Array.isArray(data.characters)) {
+        characters = cloneDefaultCharacters().map((base) => {
+          const found = data.characters.find((p) => p.id === base.id);
+          return found && found.imgData ? { ...base, imgData: found.imgData } : base;
+        });
+        await saveCharactersPersistent();
+        syncCharImages();
+      }
+
       courtMode = data.courtMode || 'full';
+      cornerSide = data.cornerSide || 'top';
       markerMode = data.markerMode || 1;
+      activeTeam = data.activeTeam || 'A';
       currentFormation = data.currentFormation || '2-2-1';
-      mode1Markers = Array.isArray(data.mode1Markers) ? data.mode1Markers : createInitialMode1Markers();
-      mode2Markers = Array.isArray(data.mode2Markers) ? data.mode2Markers : createBaseFixedMarkers();
-      mode1Drawings = Array.isArray(data.mode1Drawings) ? data.mode1Drawings : [];
-      mode2Drawings = Array.isArray(data.mode2Drawings) ? data.mode2Drawings : [];
+
+      if (data.boardSlots && typeof data.boardSlots === 'object') {
+        boardSlots = {
+          full: { ...createInitialSlotData('full'), ...data.boardSlots.full },
+          half: { ...createInitialSlotData('half'), ...data.boardSlots.half },
+          corner_top: { ...createInitialSlotData('corner_top'), ...data.boardSlots.corner_top },
+          corner_bottom: { ...createInitialSlotData('corner_bottom'), ...data.boardSlots.corner_bottom }
+        };
+      } else {
+        boardSlots.full.m1 = Array.isArray(data.mode1Markers) ? data.mode1Markers : createInitialMode1Markers();
+        boardSlots.full.m2 = Array.isArray(data.mode2Markers) ? data.mode2Markers : createBaseFixedMarkers();
+        boardSlots.full.d1 = Array.isArray(data.mode1Drawings) ? data.mode1Drawings : [];
+        boardSlots.full.d2 = Array.isArray(data.mode2Drawings) ? data.mode2Drawings : [];
+      }
+
       vacantDeletedSlots = data.vacantDeletedSlots || createEmptyVacantSlots();
       lastMarkerPositions = data.lastMarkerPositions || {};
       manualMovedTeams = data.manualMovedTeams || { A: false, B: false };
       customLabels = data.customLabels || {};
       noticeMessage = '';
-      updateMarkerModeUI();
+      handleModeOrCourtChange();
     }
 
     document.getElementById('btnSaveScene').addEventListener('click', () => {
       const name = document.getElementById('sceneNameInput').value.trim() || `작전 ${new Date().toLocaleTimeString('ko-KR')}`;
       const scenes = getScenes();
       scenes[name] = buildPayload();
-      localStorage.setItem(SCENE_STORAGE_KEY, JSON.stringify(scenes));
+      try {
+        localStorage.setItem(SCENE_STORAGE_KEY, JSON.stringify(scenes));
+      } catch (_) {}
       refreshSceneSelect();
       document.getElementById('sceneSelect').value = name;
     });
 
-    document.getElementById('btnLoadScene').addEventListener('click', () => {
+    document.getElementById('btnLoadScene').addEventListener('click', async () => {
       const name = document.getElementById('sceneSelect').value;
       if (!name) return;
       const scenes = getScenes();
-      if (scenes[name]) applyPayload(scenes[name]);
+      if (scenes[name]) await applyPayload(scenes[name]);
     });
 
     document.getElementById('btnDeleteScene').addEventListener('click', () => {
@@ -2347,7 +2623,9 @@
       if (!name) return;
       const scenes = getScenes();
       delete scenes[name];
-      localStorage.setItem(SCENE_STORAGE_KEY, JSON.stringify(scenes));
+      try {
+        localStorage.setItem(SCENE_STORAGE_KEY, JSON.stringify(scenes));
+      } catch (_) {}
       refreshSceneSelect();
     });
 
@@ -2356,7 +2634,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'fsf2-architect-tactics.json';
+      a.download = 'fsf2-architect-tactics-full.json';
       a.click();
       URL.revokeObjectURL(url);
     });
@@ -2369,15 +2647,19 @@
       const file = e.target.files?.[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = () => {
+      reader.onload = async () => {
         try {
-          applyPayload(JSON.parse(reader.result));
+          await applyPayload(JSON.parse(reader.result));
         } catch (_) {}
       };
       reader.readAsText(file);
     });
 
+    syncAllModeButtonsUI();
+    updateZoneStatusText();
+    renderCharDock();
     render();
+    loadCharactersPersistent();
   </script>
 </body>
 </html>
