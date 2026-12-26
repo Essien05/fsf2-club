@@ -357,6 +357,16 @@
       GK: 'GK'
     };
 
+    // 선 종류별 기본 포지션/역할 컬러
+    const LINE_TYPE_DEFAULT_COLORS = {
+      pass: POS_COLORS.MF,    // 패스: 미드 색상(초록)
+      cross: POS_COLORS.MF,   // 크로스: 미드 색상(초록)
+      run: POS_COLORS.FW,     // 침투: 공격 색상(빨강)
+      tackle: POS_COLORS.DF,  // 수비: 수비 색상(파랑)
+      dribble: '#facc15',     // 드리블: 노랑
+      arrow: '#ffffff'
+    };
+
     const DEFAULT_CHARACTERS = [
       { id: 1,  name: '큐리',       pos: 'FW', hair: '#1e293b', skin: '#f1c29b', imgData: null },
       { id: 2,  name: '버터',       pos: 'FW', hair: '#5b3a29', skin: '#e0ac69', imgData: null },
@@ -427,6 +437,7 @@
 
     let tool = 'move';
     let color = '#ffffff';
+    let userPickedColor = false;
     let lineStyle = 'solid';
     let coneAngleDeg = 35;
     let markerMode = 1;
@@ -437,6 +448,18 @@
     let selectedZoneIndex = null;
     let noticeMessage = '';
     let pendingMemoPos = null;
+
+    function resolveToolColor(toolName) {
+      if (userPickedColor) return color;
+      return LINE_TYPE_DEFAULT_COLORS[toolName] || color;
+    }
+
+    function setActiveColorDot(hex) {
+      color = hex;
+      document.querySelectorAll('.color-dot').forEach((d) => {
+        d.classList.toggle('active', d.dataset.color.toLowerCase() === hex.toLowerCase());
+      });
+    }
 
     function createEmptyVacantSlots() {
       return {
@@ -1021,7 +1044,7 @@
       return diff;
     }
 
-    // 크로스선(2D 윗방향 아치 곡선): 시작점/끝점 거리와 위치(상/하단)에 따라 곡선 크기 변화
+    // 크로스선(2D 윗방향 아치 곡선): 시작점/끝점 거리와 위치(상/하단)에 따라 더 깊고 뚜렷하게 꺾이는 아치 곡선
     function getCrossCurveGeometry(d) {
       const w = canvas.width;
       const h = canvas.height;
@@ -1034,12 +1057,13 @@
       const midX = (x1 + x2) / 2;
       const midY = (y1 + y2) / 2;
 
-      // 거리가 길수록 아치 크기가 커지고, 화면 위쪽에서 올릴 때보다 아래쪽에서 올릴 때 아치 폭이 더 커짐
-      const lengthFactor = Math.min(0.45, Math.max(0.12, dist / (w * 1.45)));
-      const verticalPositionFactor = 0.75 + Math.max(0, Math.min(1, midY / h)) * 0.65;
-      const archLift = dist * lengthFactor * verticalPositionFactor;
+      // 꺾이는 각도·높이를 이전보다 훨씬 극적으로 키움
+      const lengthFactor = Math.min(0.72, Math.max(0.24, dist / (w * 0.92)));
+      const verticalPositionFactor = 0.85 + Math.max(0, Math.min(1, midY / h)) * 0.95;
+      const archLift = Math.max(42, dist * lengthFactor * verticalPositionFactor);
 
-      const ctrlX = midX;
+      // 양끝 쪽으로 살짝 당기고 위쪽으로 깊이 꺾어 날카로운 아치 곡선 형성
+      const ctrlX = midX + (x2 - x1) * 0.08;
       const ctrlY = midY - archLift;
 
       // t=0.5 곡선 정점
@@ -1052,7 +1076,7 @@
     function ptToCrossCurveDist(px, py, d) {
       const g = getCrossCurveGeometry(d);
       let minDist = Infinity;
-      const steps = 28;
+      const steps = 32;
       let prevX = g.x1;
       let prevY = g.y1;
       for (let i = 1; i <= steps; i++) {
@@ -1289,7 +1313,7 @@
         if (!hit || hit.team === 'BALL') return;
         activeDrawing = {
           type: 'cone',
-          color,
+          color: resolveToolColor('cone'),
           lineStyle,
           x1: hit.x,
           y1: hit.y,
@@ -1301,7 +1325,7 @@
       } else if (LINE_DRAW_TYPES.includes(tool)) {
         activeDrawing = {
           type: tool,
-          color,
+          color: resolveToolColor(tool),
           lineStyle,
           x1: pt.x,
           y1: pt.y,
@@ -1321,7 +1345,7 @@
         updateZoneStatusText();
         activeDrawing = {
           type: 'zone',
-          color,
+          color: resolveToolColor('zone'),
           lineStyle: 'free',
           closed: false,
           x1: pt.x,
@@ -1510,21 +1534,42 @@
       };
     }
 
+    function getBadgePalette(col) {
+      const norm = (col || '#ffffff').toLowerCase();
+      if (norm === '#3b82f6') {
+        return { bg: '#1e3a8a', border: '#93c5fd', text: '#ffffff' }; // 수비 파랑 톤
+      }
+      if (norm === '#22c55e') {
+        return { bg: '#14532d', border: '#86efac', text: '#ffffff' }; // 미드/패스/크로스 초록 톤
+      }
+      if (norm === '#ef4444') {
+        return { bg: '#7f1d1d', border: '#fca5a5', text: '#ffffff' }; // 공격/침투 빨강 톤
+      }
+      if (norm === '#facc15') {
+        return { bg: '#713f12', border: '#fde047', text: '#fef08a' }; // 드리블 노랑 톤
+      }
+      if (norm === '#0f172a') {
+        return { bg: '#f8fafc', border: '#0f172a', text: '#0f172a' };
+      }
+      return { bg: '#0f172a', border: col || '#ffffff', text: col || '#ffffff' };
+    }
+
     function drawKoreanLineTag(cx, cy, label, col) {
+      const palette = getBadgePalette(col);
       ctx.save();
       ctx.setLineDash([]);
       ctx.font = 'bold 11px sans-serif';
       const bw = ctx.measureText(label).width + 12;
       const bh = 18;
-      ctx.fillStyle = '#0f172a';
+      ctx.fillStyle = palette.bg;
       ctx.beginPath();
       ctx.roundRect(cx - bw / 2, cy - bh / 2 - 12, bw, bh, 5);
       ctx.fill();
       ctx.lineWidth = 2;
-      ctx.strokeStyle = col;
+      ctx.strokeStyle = palette.border;
       ctx.stroke();
 
-      ctx.fillStyle = col;
+      ctx.fillStyle = palette.text;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(label, cx, cy - 12);
@@ -1534,18 +1579,19 @@
     function drawMemoDrawing(d) {
       const box = getMemoBoxRect(d);
       const col = d.color || '#ffffff';
+      const palette = getBadgePalette(col);
       ctx.save();
       ctx.setLineDash([]);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+      ctx.fillStyle = palette.bg;
       ctx.beginPath();
       ctx.roundRect(box.left, box.top, box.width, box.height, 7);
       ctx.fill();
 
       ctx.lineWidth = 2;
-      ctx.strokeStyle = col;
+      ctx.strokeStyle = palette.border;
       ctx.stroke();
 
-      ctx.fillStyle = col;
+      ctx.fillStyle = palette.text;
       ctx.font = 'bold 13px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -1674,7 +1720,7 @@
       const w = canvas.width;
       const h = canvas.height;
       const isSelectedZone = d.type === 'zone' && idx !== -1 && selectedZoneIndex === idx;
-      const col = d.color || '#ffffff';
+      const col = d.color || LINE_TYPE_DEFAULT_COLORS[d.type] || '#ffffff';
 
       ctx.save();
       ctx.strokeStyle = isSelectedZone ? '#38bdf8' : col;
@@ -1968,6 +2014,9 @@
         document.querySelectorAll('#toolBar .toolbar-btn[data-tool]').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
         tool = btn.dataset.tool;
+        if (!userPickedColor && LINE_TYPE_DEFAULT_COLORS[tool]) {
+          setActiveColorDot(LINE_TYPE_DEFAULT_COLORS[tool]);
+        }
         if (tool !== 'memo') closeMemoPopup();
         canvas.classList.toggle('drawing-mode', tool !== 'move');
       });
@@ -1975,9 +2024,8 @@
 
     document.querySelectorAll('.color-dot').forEach((dot) => {
       dot.addEventListener('click', () => {
-        document.querySelectorAll('.color-dot').forEach((d) => d.classList.remove('active'));
-        dot.classList.add('active');
-        color = dot.dataset.color;
+        userPickedColor = true;
+        setActiveColorDot(dot.dataset.color);
       });
     });
 
@@ -2094,6 +2142,8 @@
       selectedMarkerId = null;
       selectedZoneIndex = null;
       noticeMessage = '';
+      userPickedColor = false;
+      setActiveColorDot('#ffffff');
       closeMemoPopup();
       updateZoneStatusText();
       renderCharDock();
